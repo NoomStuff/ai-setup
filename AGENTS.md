@@ -81,6 +81,7 @@ Removing patterns is half the job. Sterile, voiceless writing is just as obvious
 - When talking to me about a time, prefer Europe/Amsterdam and a 24-hour clock. You don't need to state that you used this format unless relevant.
 - Ensure head is on latest commit on the first turn.
 - Do not make changes to the README.md, CONTRIBUTING.md, AGENTS.md or other user/agent facing files unless it is clearly in scope or asked.
+- Watch out for things that can bloat context: read ranges in large files when you don't need all of it, use subagents at a reasonable model/thought level for certain tasks and run testing in a way where only key information and errors are returned.
 - I may sometimes make (unrelated) code changes during or between runs, please retain those changes as well as treat them as part of the current work, making sure they are checked and committed along with the rest of the work.
 
 # Hardware:
