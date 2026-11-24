@@ -1,63 +1,16 @@
-import { access, cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { access, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
+import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { exists, home, root, scriptPath, sourceInstructions, sourceSkills, statePath, timestamp } from './env.mjs';
-import { harnesses, harnessWillInstall, relativeHome, targetPath } from './presets.mjs';
+import { exists, home, root, scriptPath, sourceSkills, statePath, timestamp } from './env.mjs';
+import { backup, ensureDir, removeEmptyParents, replace, replaceWithText, sameContent, sameText, writeFileAtomic } from './fsutil.mjs';
+import { harnesses, harnessWillInstall, targetPath } from './presets.mjs';
 import { loadConfig } from './config.mjs';
+import { composeInstructions, loadInstructionChunks } from './instructions.mjs';
 import { acquireWatcher, readyWatcher, releaseWatcher, waitForNextFetch } from './watcher.mjs';
-import { dim, printHeader, printResultGroups, sym } from './ui.mjs';
-
-export async function removeEmptyParents(path) {
-  let current = dirname(path);
-  while (current !== home && current.startsWith(home + sep)) {
-    const entries = await readdir(current).catch(() => null);
-    if (!entries || entries.length) return;
-    await rm(current, { recursive: true });
-    current = dirname(current);
-  }
-}
-
-export async function ensureDir(path) {
-  try {
-    await mkdir(path, { recursive: true });
-  } catch (error) {
-    if (error?.code !== 'EEXIST') throw error;
-    const info = await stat(path).catch(() => null);
-    if (!info || !info.isDirectory()) throw error;
-  }
-}
-
-export async function backup(path, backupRoot) {
-  if (!await exists(path)) return;
-  const destination = join(backupRoot, relative(home, path));
-  await ensureDir(dirname(destination));
-  await cp(path, destination, { recursive: true, dereference: false });
-}
-
-export async function replace(source, destination, backupRoot) {
-  if (await exists(destination)) {
-    if (!await sameContent(source, destination)) await backup(destination, backupRoot);
-    await rm(destination, { recursive: true, force: true });
-  }
-  await ensureDir(dirname(destination));
-  await cp(source, destination, { recursive: true });
-}
-
-export async function sameContent(source, destination) {
-  const sourceInfo = await stat(source);
-  const targetInfo = await stat(destination).catch(() => null);
-  if (!targetInfo || sourceInfo.isDirectory() !== targetInfo.isDirectory()) return false;
-  if (sourceInfo.isFile()) return (await readFile(source)).equals(await readFile(destination));
-  const left = (await readdir(source)).sort();
-  const right = (await readdir(destination)).sort();
-  if (left.join('\0') !== right.join('\0')) return false;
-  for (const entry of left) if (!await sameContent(join(source, entry), join(destination, entry))) return false;
-  return true;
-}
+import { applyReport, printReport, verifyReport } from './reports.mjs';
 
 export async function sourceSkillNames() {
-  await access(sourceInstructions, constants.R_OK);
   const entries = await readdir(sourceSkills, { withFileTypes: true });
   const names = entries.filter(entry => entry.isDirectory() && entry.name !== '.system').map(entry => entry.name);
   if (!names.length) throw new Error('The skills directory contains no skills.');
@@ -65,154 +18,123 @@ export async function sourceSkillNames() {
   return names;
 }
 
+async function readState() {
+  try {
+    const state = JSON.parse(await readFile(statePath, 'utf8'));
+    return Array.isArray(state?.managedPaths) ? state : null;
+  } catch { return null; }
+}
+
 async function installPlan(config) {
-  const allSkills = await sourceSkillNames();
-  const skillNames = allSkills.filter(name => !config.disabledSkills.includes(name));
+  const skillNames = (await sourceSkillNames()).filter(name => !config.disabledSkills.includes(name));
+  const instructions = composeInstructions(await loadInstructionChunks(), config);
   const activeHarnesses = [];
   const skippedHarnesses = [];
   for (const harness of harnesses(config)) {
-    if (await harnessWillInstall(harness, config)) activeHarnesses.push(harness);
+    if (await harnessWillInstall(harness)) activeHarnesses.push(harness);
     else skippedHarnesses.push(harness);
   }
   const managedPaths = activeHarnesses.flatMap(harness => [
-    ...(harness.instructions ? [targetPath(harness.instructions)] : []),
+    ...(harness.instructions && instructions ? [targetPath(harness.instructions)] : []),
     ...(harness.skills ? skillNames.map(skill => join(targetPath(harness.skills), skill)) : [])
   ]);
-  return { skillNames, activeHarnesses, skippedHarnesses, managedPaths };
+  return { skillNames, instructions, activeHarnesses, skippedHarnesses, managedPaths };
 }
 
-// True when every target matches the repository and no removed skill or harness is still installed.
+// True when everything installed matches the choices and nothing turned off is still installed.
 export async function isApplied(config) {
-  const state = JSON.parse(await readFile(statePath, 'utf8').catch(() => 'null'));
-  if (!Array.isArray(state?.managedPaths)) return false;
-  const { managedPaths } = await installPlan(config);
-  const previous = new Set(state.managedPaths);
-  if (managedPaths.length !== previous.size || managedPaths.some(path => !previous.has(path))) return false;
-  try { await verify(config, true); }
-  catch { return false; }
-  return true;
+  if (!await readState()) return false;
+  return (await checkInstalled(config)).ok;
 }
 
-export async function install(config, opts = false) {
-  const silent = typeof opts === 'object' ? !!opts.quiet : !!opts;
-  const { skillNames, activeHarnesses, skippedHarnesses } = await installPlan(config);
+export async function install(config, { quiet = false } = {}) {
+  const { skillNames, instructions, activeHarnesses, skippedHarnesses } = await installPlan(config);
   const backupRoot = join(home, '.ai-setup-backup', timestamp());
   const results = [];
   const managedPaths = [];
   for (const harness of activeHarnesses) {
-    if (harness.instructions) {
-      const destination = targetPath(harness.instructions);
-      await replace(sourceInstructions, destination, backupRoot);
-      managedPaths.push(destination);
-      results.push({ harness, instructions: destination });
+    const result = { harness };
+    if (harness.instructions && instructions) {
+      const path = targetPath(harness.instructions);
+      result.instructions = { path, change: await replaceWithText(instructions, path, backupRoot) };
+      managedPaths.push(path);
     }
     if (harness.skills) {
-      const destination = targetPath(harness.skills);
-      await ensureDir(destination);
+      const path = targetPath(harness.skills);
+      await ensureDir(path);
+      const skills = { path, added: [], updated: [], unchanged: [] };
       for (const skill of skillNames) {
-        const skillDestination = join(destination, skill);
-        await replace(join(sourceSkills, skill), skillDestination, backupRoot);
-        managedPaths.push(skillDestination);
+        const skillPath = join(path, skill);
+        skills[await replace(join(sourceSkills, skill), skillPath, backupRoot)].push(skill);
+        managedPaths.push(skillPath);
       }
-      const result = results.find(item => item.harness.id === harness.id);
-      if (result) result.skills = destination;
-      else results.push({ harness, skills: destination });
+      result.skills = skills;
     }
+    results.push(result);
   }
-  const previousState = JSON.parse(await readFile(statePath, 'utf8').catch(() => '{"managedPaths":[]}'));
-  for (const previousPath of previousState.managedPaths ?? []) {
-    if (!managedPaths.includes(previousPath)) {
-      if (await exists(previousPath)) {
-        await backup(previousPath, backupRoot);
-        await rm(previousPath, { recursive: true, force: true });
-      }
-      await removeEmptyParents(previousPath);
+  const removed = [];
+  for (const previousPath of (await readState())?.managedPaths ?? []) {
+    if (managedPaths.includes(previousPath)) continue;
+    if (await exists(previousPath)) {
+      await backup(previousPath, backupRoot);
+      await rm(previousPath, { recursive: true, force: true });
+      removed.push(previousPath);
     }
+    await removeEmptyParents(previousPath);
   }
-  await ensureDir(dirname(statePath));
-  await writeFile(statePath, JSON.stringify({ version: 1, repository: root, managedPaths }, null, 2) + '\n');
+  await writeFileAtomic(statePath, JSON.stringify({ version: 1, repository: root, managedPaths }, null, 2) + '\n');
   await configureHooks(config);
   await setAutostart(config.runOnStartup, config.autoFetch);
-  const backupExists = await exists(backupRoot);
-  const summary = {
-    skillNames,
-    results,
-    activeHarnesses,
-    skippedHarnesses,
-    backupRoot,
-    backupExists
-  };
-  if (!silent) renderInstallSummary(summary);
+  const summary = { results, skippedHarnesses, removed, backupRoot, backupExists: await exists(backupRoot) };
+  if (!quiet) printReport(applyReport(summary));
   return summary;
 }
 
-export function renderInstallSummary(summary) {
-  const { skillNames, results, activeHarnesses, skippedHarnesses, backupRoot, backupExists } = summary;
-  printHeader('Update complete', `${activeHarnesses.length} ready ${sym.dot} ${skippedHarnesses.length} skipped`);
-  printResultGroups(
-    `${activeHarnesses.length} updated`,
-    results.map(result => ({
-      name: result.harness.name,
-      lines: [
-        result.instructions && `instructions ${sym.right} ${relativeHome(result.instructions)}`,
-        result.skills && `${skillNames.length} skills ${sym.right} ${relativeHome(result.skills)}`
-      ].filter(Boolean)
-    })),
-    `${skippedHarnesses.length} skipped`,
-    skippedHarnesses.map(harness => ({
-      name: harness.name,
-      lines: [`no install folder at ${relativeHome(targetPath(harness.detect))}`]
-    }))
-  );
-  if (backupExists) console.log(`${dim('Backups')}  ${backupRoot}\n`);
-}
-
-export async function verify(config, opts = false) {
-  const silent = typeof opts === 'object' ? !!opts.quiet : !!opts;
-  const allSkills = await sourceSkillNames();
-  const skillNames = allSkills.filter(name => !config.disabledSkills.includes(name));
-  const failures = [];
+// Compares every installed target with what an apply would write. State is 'ok', 'missing' or 'outdated'.
+export async function checkInstalled(config) {
+  const { skillNames, instructions, activeHarnesses, skippedHarnesses, managedPaths } = await installPlan(config);
+  const stateOf = async (path, matches) => !await exists(path) ? 'missing' : (await matches() ? 'ok' : 'outdated');
   const checked = [];
-  const skipped = [];
-  for (const harness of harnesses(config)) {
-    if (!await harnessWillInstall(harness, config)) {
-      skipped.push(harness);
-      continue;
-    }
-    checked.push(harness);
-    if (harness.instructions && !await sameContent(sourceInstructions, targetPath(harness.instructions))) {
-      failures.push(`${harness.name} instructions`);
+  for (const harness of activeHarnesses) {
+    const items = [];
+    if (harness.instructions && instructions) {
+      const path = targetPath(harness.instructions);
+      items.push({ kind: 'instructions', name: 'instructions', path, state: await stateOf(path, () => sameText(instructions, path)) });
     }
     if (harness.skills) for (const skill of skillNames) {
-      if (!await sameContent(join(sourceSkills, skill), join(targetPath(harness.skills), skill))) failures.push(`${harness.name} skill ${skill}`);
+      const path = join(targetPath(harness.skills), skill);
+      items.push({ kind: 'skill', name: skill, path, state: await stateOf(path, () => sameContent(join(sourceSkills, skill), path)) });
     }
+    checked.push({ harness, items });
   }
-  if (failures.length) throw new Error(`Missing or outdated targets:\n  ${failures.join('\n  ')}`);
-  const summary = { checked, skipped };
-  if (!silent) renderVerifySummary(summary);
-  return summary;
+  const leftovers = [];
+  for (const path of (await readState())?.managedPaths ?? []) {
+    if (!managedPaths.includes(path) && await exists(path)) leftovers.push(path);
+  }
+  const ok = leftovers.length === 0 && checked.every(app => app.items.every(item => item.state === 'ok'));
+  return { checked, skipped: skippedHarnesses, leftovers, ok };
 }
 
-export function renderVerifySummary(summary) {
-  const { checked, skipped } = summary;
-  printHeader('Verification passed', `${checked.length} checked ${sym.dot} ${skipped.length} skipped`);
-  printResultGroups(
-    `${checked.length} match`,
-    checked.map(harness => ({ name: harness.name, lines: [matchDetail(harness)] })),
-    `${skipped.length} skipped`,
-    skipped.map(harness => ({ name: harness.name, lines: ['install folder not found'] }))
-  );
-}
-
-export function matchDetail(harness) {
-  if (harness.instructions && harness.skills) return 'instructions and skills match';
-  if (harness.instructions) return 'instructions match';
-  return 'skills match';
+export async function verify(config) {
+  const report = await checkInstalled(config);
+  printReport(verifyReport(report));
+  if (!report.ok) throw new Error('Installed files are out of date. Run "install" to fix them.');
+  return report;
 }
 
 export async function lastAppliedAt() {
   const info = await stat(statePath).catch(() => null);
   return info ? info.mtime : null;
+}
+
+// pending is true when saved choices or the repository differ from what is installed.
+export async function applyStatus(config) {
+  const [at, applied] = await Promise.all([lastAppliedAt().catch(() => null), isApplied(config).catch(() => null)]);
+  if (!at) return { text: 'Not applied yet. Choose Apply setup.', pending: true };
+  const ago = formatAgo(at);
+  if (applied === false) return { text: `Changes not applied yet. Choose Apply setup. Last applied ${ago}.`, pending: true };
+  if (applied === true) return { text: `Up to date. Applied ${ago}.`, pending: false };
+  return { text: `Last applied ${ago}.`, pending: false };
 }
 
 export function formatAgo(date, now = new Date()) {
@@ -242,8 +164,7 @@ export async function configureHooks(config) {
     let content = await readFile(path, 'utf8').catch(() => '#!/bin/sh\n');
     content = content.replace(new RegExp(`\\n?${markerStart}[\\s\\S]*?${markerEnd}\\n?`, 'g'), '\n');
     content += `\n${markerStart}\n${invocation}\n${markerEnd}\n`;
-    await ensureDir(dirname(path));
-    await writeFile(path, content, { mode: 0o755 });
+    await writeFileAtomic(path, content, 0o755);
   }
 }
 
@@ -285,8 +206,7 @@ export async function setAutostart(enabled, autoFetch = false) {
     const quote = value => `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
     content = `[Desktop Entry]\nType=Application\nName=AI Setup\nExec=${quote(process.execPath)} ${quote(scriptPath)} ${startupCommand}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n`;
   }
-  await ensureDir(dirname(path));
-  await writeFile(path, content, { mode: 0o755 });
+  await writeFileAtomic(path, content, 0o755);
 }
 
 export async function watch(config) {
@@ -294,7 +214,7 @@ export async function watch(config) {
   if (!await acquireWatcher()) return;
   try {
     const interval = 15 * 60_000;
-    await install(config, true);
+    await install(config, { quiet: true });
     await readyWatcher();
     console.log(`Applied local files. Watching for updates every ${interval / 60_000} minutes. Press Ctrl+C to stop.`);
     while (true) {
@@ -314,7 +234,7 @@ export async function watch(config) {
         // Local commits, branch switches and config edits never pull anything, so compare targets too.
         const current = await loadConfig();
         if (pulled || !await isApplied(current)) {
-          await install(current, true);
+          await install(current, { quiet: true });
           const applied = pulled ? `Pulled and applied ${remote.slice(0, 8)}` : `Applied ${git('rev-parse', '--short=8', 'HEAD')}`;
           console.log(`[${new Date().toLocaleString()}] ${applied}.`);
         }

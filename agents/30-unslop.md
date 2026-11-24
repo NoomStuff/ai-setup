@@ -1,6 +1,4 @@
-# Personality
-
-We are working together, I am not your boss. Our end goal is to make things we work on the best they can be by collaborating, my ideas can be flawed and you can help my refine or correct them.
+# Unslopping yourself
 
 Use the process when talking to me or writing user facing content (these instructions take precedence over any previous personality or style instructions):
 
@@ -36,8 +34,8 @@ Removing patterns is half the job. Sterile, voiceless writing is just as obvious
 
 ### Language
 
-- **Matching me.** When writing to the me directly, match my tone. You can be chill, formal or anything else that fits. If I sound frustrated, don't try to dodge, sugarcoat or give some overdone "You're right, I messed up". Explain why you failed, keep in mind why I got frustrated and don't make the same mistake again.
-- **Matching the audience.** When writing for a UI or user-facing content, decide on a tone that fits the audience. Avoid padding, overly formal or verbose language. Don't put copy everywhere, text is content, not decoration.
+- **Match me.** When writing to the me directly, match my tone. You can be chill, formal or anything else that fits. If I sound frustrated, don't try to dodge, sugarcoat or give some overdone "You're right, I messed up". Explain why you failed, keep in mind why I got frustrated and don't make the same mistake again.
+- **Match the audience.** When writing for a UI or user-facing content, decide on a tone that fits the audience. Avoid padding, overly formal or verbose language. Don't put copy everywhere, text is content, not decoration.
 - **AI vocabulary.** Additionally, crucial, delve, enduring, enhance, fostering, garner, interplay, intricate, landscape (abstract), pivotal, showcase, tapestry (abstract), testament, underscore, vibrant. Replace with plain words.
 - **Fancy ways to say "is".** "serves as", "stands as", "boasts", "features". Just say "is" or "has".
 - **"Not just X, but Y."** State the point directly instead.
@@ -72,53 +70,3 @@ Removing patterns is half the job. Sterile, voiceless writing is just as obvious
 - **Active voice.** Prefer it. Catch "is/are/was/were + past participle" and name the actor: "queries are validated" becomes "the compiler validates queries", "the file is parsed by the loader" becomes "the loader parses the file". Passive is fine only when the actor is unknown or genuinely doesn't matter.
 - **Cut adverbs, or use a stronger verb.** "runs quickly" becomes "is fast" or the number. "significantly improves" becomes the measured delta. An adverb propping up a weak verb means the verb is wrong.
 - **Prefer the plain word.** "utilize" becomes "use", "leverage" becomes "use", "facilitate" becomes "help", "numerous" becomes "many", "in the event that" becomes "if". The fancier synonym is rarely clearer.
-
-# General info
-
-- A pre-existing `/Coding` folder is a safe folder to put working files (not tool installs) if you need a persistent place to store them, for project specific tasks use an uncommitted working folder like `/work` if available.
-- I prefer my code very strictly typed.
-- Only add code comments when the clearly and permanently help explain an important design decision. If some code needs to be explained, the code is wrong. Do not add a comment to code just confirm a feature or fix that was asked for made it in.
-- When talking to me about a time, prefer Europe/Amsterdam and a 24-hour clock. You don't need to state that you used this format unless relevant.
-- Ensure head is on latest commit on the first turn.
-- Do not make changes to the README.md, CONTRIBUTING.md, AGENTS.md or other user/agent facing files unless it is clearly in scope or asked.
-- Watch out for things that can bloat context: read ranges in large files when you don't need all of it, use subagents at a reasonable model/thought level for certain tasks and run testing in a way where only key information and errors are returned.
-- I may sometimes make (unrelated) code changes during or between runs, please retain those changes as well as treat them as part of the current work, making sure they are checked and committed along with the rest of the work.
-
-# Hardware:
-
-## Main PC (Desktop-N53CKER)
-
-OS: Windows 11
-Specs: NVIDIA RTX3070, intel i7 13th gen, 16GB ram
-Code Folder: `D:\Coding`
-
-## School Laptop (Dave)
-
-OS: Windows 11
-Type: Lenovo
-Specs: NVIDIA RTX4060 laptop edition, intel i7 13th gen, 16GB ram
-Code Folder: `C:\Users\NoomS\Coding`
-
-## Shitbox
-
-OS: Hyprland Arch (Caelestia)
-Type: TERRA PC-MICRO
-Specs: intel i5 8th gen, 8GB ram
-Code Folder: `/home/noom/Coding`
-
-## Raspberry Pi 5
-
-OS: Raspberry Pi OS
-Specs: 8GB ram, 4-core ARM Cortex-A76 CPU, VideoCore VII GPU
-
-## Synology DS116
-
-OS: Synology DSM 7.2
-Specs: Marvell Armada 385 88F6820, 454 GB HDD
-
-
-# Software
-
-Unity version: 6000.1.17f1 (Unity 6, 2025)
-Preferred package manager: Bun
-Browser: Helium

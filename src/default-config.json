@@ -1,7 +1,8 @@
 {
   "enabledHarnesses": ["agents", "codex", "claude", "gemini", "copilot", "cursor", "windsurf", "cline", "roo", "opencode", "antigravity", "kiro", "amp", "goose", "zcode"],
   "disabledSkills": [],
-  "installMissing": false,
+  "instructionOrder": [],
+  "disabledInstructions": [],
   "runOnStartup": false,
   "autoFetch": false
 }

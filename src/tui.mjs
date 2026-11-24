@@ -1,10 +1,13 @@
 import { stdin as input, stdout as output } from 'node:process';
-import { harnesses, harnessIsInstalled, presets, relativeHome, targetPath } from './presets.mjs';
-import { savePreferences } from './config.mjs';
+import { harnessIsInstalled, presets } from './presets.mjs';
+import { savePreferences, updatePreferences } from './config.mjs';
 import { toggleAutoFetch } from './preferences.mjs';
-import { install, setAutostart, sourceSkillNames, verify, lastAppliedAt, formatAgo } from './operations.mjs';
-import { bold, dim, green, harnessStatus, harnessStatusLabel, inverse, menuItems, skillInfoFor, sym } from './ui.mjs';
-import { matchDetail } from './operations.mjs';
+import { applyStatus, checkInstalled, install, setAutostart, sourceSkillNames } from './operations.mjs';
+import { applyReport, verifyReport } from './reports.mjs';
+import { arrangeInstructions, instructionInfoFor, loadInstructionChunks, movedOrder, toggledDisabled } from './instructions.mjs';
+import { bold, checkbox, dim, green, harnessStatus, harnessStatusLabel, harnessStatusWidth, inverse, menuItems, red, skillInfoFor, sym, yellow } from './ui.mjs';
+
+const arrowKeys = { A: 'up', B: 'down', C: 'right', D: 'left', H: 'home', F: 'end' };
 
 export function popKey(buffer) {
   if (!buffer.buf.length) return null;
@@ -21,78 +24,42 @@ export function popKey(buffer) {
     if (buffer.buf.length < 3) return null;
     const code = buffer.buf[2];
     buffer.buf = buffer.buf.slice(3);
-    if (code === 'A') return 'up';
-    if (code === 'B') return 'down';
-    if (code === 'C') return 'right';
-    if (code === 'D') return 'left';
-    if (code === 'H') return 'home';
-    if (code === 'F') return 'end';
-    return 'unknown';
+    return arrowKeys[code] ?? 'unknown';
   }
   if (buffer.buf[1] === '[') {
-    const match = /^\x1b\[(\d+)?([~A-Za-z])/.exec(buffer.buf);
-    if (!match) return null;
-    buffer.buf = buffer.buf.slice(match[0].length);
-    const code = match[2];
-    if (code === 'A') return 'up';
-    if (code === 'B') return 'down';
-    if (code === 'C') return 'right';
-    if (code === 'D') return 'left';
-    if (code === 'H') return 'home';
-    if (code === 'F') return 'end';
-    if (code === 'Z') return 'shift-tab';
-    if (code === '~') {
-      if (match[1] === '5') return 'pgup';
-      if (match[1] === '6') return 'pgdn';
+    const match = /^\x1b\[([\d;]*)([~A-Za-z])/.exec(buffer.buf);
+    if (!match) {
+      if (/^\x1b\[[\d;]*$/.test(buffer.buf)) return null;
+      buffer.buf = buffer.buf.slice(2);
       return 'unknown';
     }
-    return 'unknown';
+    buffer.buf = buffer.buf.slice(match[0].length);
+    const [first, modifier] = match[1].split(';');
+    const code = match[2];
+    if (modifier === '2' && (code === 'A' || code === 'B')) return code === 'A' ? 'shift-up' : 'shift-down';
+    if (modifier) return 'unknown';
+    if (code === 'Z') return 'shift-tab';
+    if (code === '~') {
+      if (first === '5') return 'pgup';
+      if (first === '6') return 'pgdn';
+      return 'unknown';
+    }
+    return arrowKeys[code] ?? 'unknown';
   }
   buffer.buf = buffer.buf.slice(1);
   return 'esc';
 }
 
-export function installResultLines(summary, width) {
-  const fit = (value, room) => value.length <= room ? value : value.slice(0, Math.max(0, room - sym.ellipsis.length)) + sym.ellipsis;
-  const lines = [];
-  const { skillNames, results, activeHarnesses, skippedHarnesses } = summary;
-  if (results.length) {
-    lines.push(`${green(sym.check)} ${bold(`${activeHarnesses.length} updated`)}`);
-    for (const result of results) {
-      lines.push(`  ${result.harness.name}`);
-      if (result.instructions) lines.push(`    ${dim(fit(`instructions ${sym.right} ${relativeHome(result.instructions)}`, width - 4))}`);
-      if (result.skills) lines.push(`    ${dim(fit(`${skillNames.length} skills ${sym.right} ${relativeHome(result.skills)}`, width - 4))}`);
-    }
-    lines.push('');
-  }
-  if (skippedHarnesses.length) {
-    lines.push(`${dim(sym.dash)} ${bold(`${skippedHarnesses.length} skipped`)}`);
-    for (const harness of skippedHarnesses) {
-      lines.push(`  ${harness.name}`);
-      lines.push(`    ${dim(fit(`no install folder at ${relativeHome(targetPath(harness.detect))}`, width - 4))}`);
-    }
-    lines.push('');
-  }
-  if (summary.backupExists) lines.push(`${dim('Backups')}  ${fit(summary.backupRoot, width - 11)}`);
-  return lines;
+function navigate(key, cursor, last) {
+  if (key === 'up' || key === 'shift-tab') return (cursor + last) % (last + 1);
+  if (key === 'down' || key === '\t') return (cursor + 1) % (last + 1);
+  if (key === 'home' || key === 'g') return 0;
+  if (key === 'end' || key === 'G') return last;
+  return null;
 }
 
-export function verifyResultLines(summary) {
-  const lines = [`${green(sym.check)} ${bold(`${summary.checked.length} match`)}`];
-  for (const harness of summary.checked) {
-    lines.push(`  ${harness.name}`);
-    lines.push(`    ${dim(matchDetail(harness))}`);
-  }
-  if (summary.skipped.length) {
-    lines.push('');
-    lines.push(`${dim(sym.dash)} ${bold(`${summary.skipped.length} skipped`)}`);
-    for (const harness of summary.skipped) {
-      lines.push(`  ${harness.name}`);
-      lines.push(`    ${dim('install folder not found')}`);
-    }
-  }
-  return lines;
-}
+const isSelect = key => key === 'x' || key === '\r' || key === '\n';
+const isBack = key => key === 'left' || key === 'h' || key === 'q' || key === 'esc';
 
 export async function menuTui(config) {
   const ids = Object.keys(presets);
@@ -112,21 +79,34 @@ export async function menuTui(config) {
     mainIndex: 0,
     appsCursor: 0,
     skillsCursor: 0,
+    instructionsCursor: 0,
     skillNames: [],
+    instructionChunks: [],
     resultTitle: '',
     resultSubtitle: '',
     resultLines: [],
+    resultTone: '',
+    resultFix: false,
     resultScroll: 0,
     toast: '',
     busy: '',
     spin: 0,
-    lastApplied: null
+    status: { text: '', pending: false }
   };
 
   const mainItems = () => {
-    const found = harnesses(config).filter(harness => detected.get(harness.id)).length;
-    return menuItems(config, skillInfoFor(config, state.skillNames), found);
+    return menuItems(config, {
+      skills: skillInfoFor(config, state.skillNames),
+      instructions: instructionInfoFor(config, state.instructionChunks),
+      updating: updatingCount()
+    });
   };
+
+  const isAvailable = id => presets[id].always === true || detected.get(id) === true;
+  const updatingCount = () => config.enabledHarnesses.filter(isAvailable).length;
+  async function refreshStatus() {
+    state.status = await applyStatus(config);
+  }
 
   function moveMain(direction) {
     const items = mainItems();
@@ -156,35 +136,59 @@ export async function menuTui(config) {
     const firstLine = String(error?.message ?? error).split('\n')[0].trim() || 'Unknown error';
     showStatus(`Error: ${firstLine}`, 8000);
   }
+  function showResult(title, subtitle, lines, { tone = '', fix = false } = {}) {
+    state.resultTitle = title;
+    state.resultSubtitle = subtitle;
+    state.resultLines = lines;
+    state.resultTone = tone;
+    state.resultFix = fix;
+    state.resultScroll = 0;
+    state.screen = 'result';
+  }
+  function showReport(report, fix = false) {
+    const lines = fix ? [...report.lines, '', yellow('Press a to apply and fix this.')] : report.lines;
+    showResult(report.title, report.subtitle, lines, { tone: report.ok === false ? 'bad' : 'ok', fix });
+  }
 
-  async function setEnabled(id, on) {
-    const previous = [...config.enabledHarnesses];
-    const selected = new Set(config.enabledHarnesses);
-    if (on) selected.add(id);
-    else selected.delete(id);
-    config.enabledHarnesses = ids.filter(item => selected.has(item));
+  async function saveChange(change, message) {
     try {
-      await savePreferences(config);
-      toast(`Saved ${sym.dot} ${config.enabledHarnesses.length} enabled`);
+      await updatePreferences(config, change);
+      await refreshStatus();
+      toast(message());
+      return true;
     } catch (error) {
-      config.enabledHarnesses = previous;
       showError(error);
+      return false;
     }
   }
 
-  async function setSkillEnabled(name, on) {
-    const previous = [...config.disabledSkills];
-    const disabled = new Set(config.disabledSkills);
-    if (on) disabled.delete(name);
-    else disabled.add(name);
-    config.disabledSkills = state.skillNames.filter(item => disabled.has(item));
-    try {
-      await savePreferences(config);
-      toast(`Saved ${sym.dot} ${skillInfoFor(config, state.skillNames).detail}`);
-    } catch (error) {
-      config.disabledSkills = previous;
-      showError(error);
+  const harnessCount = () => `Saved ${sym.dot} ${updatingCount()} enabled`;
+  const setHarnesses = enabled => saveChange(draft => { draft.enabledHarnesses = ids.filter(id => enabled.includes(id)); }, harnessCount);
+  const setDisabledSkills = disabled => saveChange(draft => { draft.disabledSkills = state.skillNames.filter(name => disabled.includes(name)); },
+    () => `Saved ${sym.dot} ${skillInfoFor(config, state.skillNames).detail}`);
+  const saveInstructions = change => saveChange(change, () => `Saved ${sym.dot} ${instructionInfoFor(config, state.instructionChunks).detail}`);
+
+  function checklist({ title, subtitle, cursor, items, ruleWidth }) {
+    const width = cols();
+    const total = items.length + 1;
+    const visible = Math.max(1, rows() - 10);
+    const top = Math.min(Math.max(0, cursor - Math.floor(visible / 2)), Math.max(0, total - visible));
+    const lines = [bold(title), dim(subtitle), rule(), ''];
+    const separator = dim(sym.rule.repeat(Math.max(10, Math.min(ruleWidth, width - 4))));
+    for (let index = top; index < Math.min(total, top + visible); index++) {
+      const selected = index === cursor;
+      if (index === items.length) {
+        lines.push(`  ${separator}`);
+        lines.push(selected ? inverse(`> ${sym.back} Back`) : `  ${sym.back} Back`);
+        continue;
+      }
+      const item = items[index];
+      const pointer = selected ? '> ' : '  ';
+      if (selected) lines.push(inverse(pointer + fit(`${item.enabled ? '[x]' : '[ ]'}  ${item.plain}`, width - pointer.length)));
+      else if (item.locked) lines.push(dim(`${pointer}[ ]  ${item.plain}`));
+      else lines.push(`${pointer}${checkbox(item.enabled)}  ${item.styled}`);
     }
+    return lines;
   }
 
   function render() {
@@ -192,9 +196,10 @@ export async function menuTui(config) {
     const height = rows();
     const body = [];
     let footer = '';
+    let hint = '';
     if (state.screen === 'main') {
       body.push(bold('AI setup'));
-      body.push(dim(state.lastApplied ? `Last applied ${formatAgo(state.lastApplied)}` : 'Never applied - run Apply setup'));
+      body.push((state.status.pending ? yellow : dim)(fit(state.status.text, width)));
       body.push(rule());
       body.push('');
       const items = mainItems();
@@ -210,80 +215,66 @@ export async function menuTui(config) {
           const text = `${item.label.padEnd(labelWidth)}${item.detail ? `  ${item.detail}` : ''}`;
           body.push(inverse(cursor + fit(text, width - cursor.length)));
         } else {
-          body.push(`${cursor}${item.label.padEnd(labelWidth)}${item.detail ? `  ${dim(item.detail)}` : ''}`);
+          const detail = item.detail === 'on' ? green('on') : dim(item.detail);
+          body.push(`${cursor}${item.label.padEnd(labelWidth)}${item.detail ? `  ${detail}` : ''}`);
         }
       });
-      footer = dim(`${sym.upDown} navigate ${sym.dot} Enter select ${sym.dot} 1-8 jump ${sym.dot} q/Esc quit`);
+      const lastKey = Math.max(...items.filter(item => !item.sep).map(item => item.key));
+      hint = items[state.mainIndex].hint;
+      footer = dim(`${sym.upDown} select ${sym.dot} Enter open or toggle ${sym.dot} 1-${lastKey} jump ${sym.dot} q quit`);
     } else if (state.screen === 'apps') {
-      const total = ids.length + 1;
-      const visible = Math.max(1, height - 9);
-      const top = Math.min(Math.max(0, state.appsCursor - Math.floor(visible / 2)), Math.max(0, total - visible));
-      const foundCount = ids.filter(id => detected.get(id)).length;
-      body.push(bold('Choose harnesses'));
-      body.push(dim(`${config.enabledHarnesses.length} enabled ${sym.dot} ${foundCount} found`));
-      body.push(rule());
-      body.push('');
       const nameWidth = Math.max(...ids.map(id => presets[id].name.length));
-      const separator = dim(sym.rule.repeat(Math.max(10, Math.min(nameWidth + 20, width - 4))));
-      for (let index = top; index < Math.min(total, top + visible); index++) {
-        if (index === ids.length) {
-          const selected = index === state.appsCursor;
-          body.push(`  ${separator}`);
-          body.push(selected ? inverse(`> ${sym.back} Back`) : `  ${sym.back} Back`);
-          continue;
-        }
-        const id = ids[index];
-        const selected = index === state.appsCursor;
-        const cursor = selected ? '> ' : '  ';
-        const enabled = config.enabledHarnesses.includes(id);
-        const found = detected.get(id);
-        const creates = !found && (presets[id].always === true || config.installMissing === true);
-        const statusRaw = harnessStatusLabel(found, creates);
-        const name = presets[id].name.padEnd(nameWidth);
-        if (selected) {
-          body.push(inverse(cursor + fit(`${enabled ? '[x]' : '[ ]'}  ${name}  ${statusRaw}`, width - cursor.length)));
-        } else {
-          const box = enabled ? green('[x]') : dim('[ ]');
-          body.push(`${cursor}${box}  ${name}  ${harnessStatus(found, creates)}`);
-        }
-      }
-      footer = dim(`${sym.upDown} move ${sym.dot} Enter toggle ${sym.dot} a all ${sym.dot} n none ${sym.dot} f found ${sym.dot} Esc back`);
+      body.push(...checklist({
+        title: 'Choose apps',
+        subtitle: `${updatingCount()} enabled ${sym.dot} ${ids.filter(id => !isAvailable(id)).length} not found`,
+        cursor: state.appsCursor,
+        ruleWidth: nameWidth + harnessStatusWidth + 6,
+        items: ids.map(id => {
+          const status = { found: detected.get(id) === true, always: presets[id].always === true };
+          const name = presets[id].name.padEnd(nameWidth);
+          return {
+            enabled: isAvailable(id) && config.enabledHarnesses.includes(id),
+            locked: !isAvailable(id),
+            plain: `${name}  ${harnessStatusLabel(status).padEnd(harnessStatusWidth)}`,
+            styled: `${name}  ${harnessStatus(status)}`
+          };
+        })
+      }));
+      hint = 'Apps turn on by themselves once found. Turning one off removes it on apply.';
+      footer = dim(`${sym.upDown} select ${sym.dot} Enter on/off ${sym.dot} a all ${sym.dot} n none ${sym.dot} Esc back`);
     } else if (state.screen === 'skills') {
       const names = state.skillNames;
-      const total = names.length + 1;
-      const visible = Math.max(1, height - 9);
-      const top = Math.min(Math.max(0, state.skillsCursor - Math.floor(visible / 2)), Math.max(0, total - visible));
-      body.push(bold('Choose skills'));
-      body.push(dim(skillInfoFor(config, names).detail));
-      body.push(rule());
-      body.push('');
-      const widest = names.length ? Math.max(...names.map(name => name.length)) : 10;
-      const separator = dim(sym.rule.repeat(Math.max(10, Math.min(widest + 8, width - 4))));
-      for (let index = top; index < Math.min(total, top + visible); index++) {
-        if (index === names.length) {
-          const selected = index === state.skillsCursor;
-          body.push(`  ${separator}`);
-          body.push(selected ? inverse(`> ${sym.back} Back`) : `  ${sym.back} Back`);
-          continue;
-        }
-        const name = names[index];
-        const selected = index === state.skillsCursor;
-        const cursor = selected ? '> ' : '  ';
-        const enabled = !config.disabledSkills.includes(name);
-        if (selected) {
-          body.push(inverse(cursor + fit(`${enabled ? '[x]' : '[ ]'}  ${name}`, width - cursor.length)));
-        } else {
-          const box = enabled ? green('[x]') : dim('[ ]');
-          body.push(`${cursor}${box}  ${name}`);
-        }
-      }
-      footer = dim(`${sym.upDown} move ${sym.dot} Enter toggle ${sym.dot} a all ${sym.dot} n none ${sym.dot} Esc back`);
+      body.push(...checklist({
+        title: 'Choose skills',
+        subtitle: skillInfoFor(config, names).detail,
+        cursor: state.skillsCursor,
+        ruleWidth: Math.max(10, ...names.map(name => name.length)) + 8,
+        items: names.map(name => ({ enabled: !config.disabledSkills.includes(name), plain: name, styled: name }))
+      }));
+      hint = 'Turning a skill off removes it from every app on the next apply.';
+      footer = dim(`${sym.upDown} select ${sym.dot} Enter on/off ${sym.dot} a all ${sym.dot} n none ${sym.dot} Esc back`);
+    } else if (state.screen === 'instructions') {
+      const arranged = arrangeInstructions(state.instructionChunks, config);
+      const titleWidth = Math.max(...arranged.map(chunk => chunk.title.length));
+      body.push(...checklist({
+        title: 'Arrange instructions',
+        subtitle: instructionInfoFor(config, state.instructionChunks).detail,
+        cursor: state.instructionsCursor,
+        ruleWidth: titleWidth + 24,
+        items: arranged.map(chunk => ({
+          enabled: chunk.enabled,
+          plain: `${chunk.title.padEnd(titleWidth)}  ${chunk.id}`,
+          styled: `${chunk.title.padEnd(titleWidth)}  ${dim(chunk.id)}`
+        }))
+      }));
+      footer = dim(`${sym.upDown} move ${sym.dot} Enter toggle ${sym.dot} J/K reorder ${sym.dot} a all ${sym.dot} n none ${sym.dot} r reset ${sym.dot} Esc back`);
     } else {
-      body.push(bold(state.resultTitle));
+      const mark = state.resultTone === 'ok' ? `${green(sym.check)} ` : (state.resultTone === 'bad' ? `${red(sym.cross)} ` : '');
+      body.push(`${mark}${bold(state.resultTitle)}`);
       if (state.resultSubtitle) body.push(dim(state.resultSubtitle));
       body.push(rule());
       body.push('');
-      const visible = Math.max(1, height - body.length - 2);
+      const visible = Math.max(1, height - body.length - 3);
       const maxScroll = Math.max(0, state.resultLines.length - visible);
       state.resultScroll = Math.min(Math.max(0, state.resultScroll), maxScroll);
       const slice = state.resultLines.slice(state.resultScroll, state.resultScroll + visible);
@@ -291,10 +282,11 @@ export async function menuTui(config) {
       const position = state.resultLines.length > visible
         ? ` ${sym.dot} ${state.resultScroll + 1}-${state.resultScroll + slice.length} of ${state.resultLines.length}`
         : '';
-      footer = dim(`${sym.upDown} scroll ${sym.dot} Enter/Esc back${position}`);
+      footer = dim(`${state.resultFix ? `a apply now ${sym.dot} ` : ''}${sym.upDown} scroll ${sym.dot} Enter/Esc back${position}`);
     }
-    const lines = body.slice(0, height - 1);
-    while (lines.length < height - 1) lines.push('');
+    const lines = body.slice(0, height - 2);
+    while (lines.length < height - 2) lines.push('');
+    lines.push(dim(fit(hint, width)));
     const rawStatus = state.busy ? `  ${spinnerFrame()} ${state.busy}${sym.ellipsis}` : (state.toast ? state.toast : footer);
     lines.push(fit(String(rawStatus).split('\n')[0], width));
     output.write(`\x1b[H\x1b[J${lines.join('\n')}`);
@@ -317,15 +309,22 @@ export async function menuTui(config) {
       try {
         state.skillNames = await sourceSkillNames();
       } catch (error) {
-        state.resultTitle = 'Skills unavailable';
-        state.resultSubtitle = '';
-        state.resultLines = String(error.message).split('\n');
-        state.resultScroll = 0;
-        state.screen = 'result';
+        showResult('Skills unavailable', '', String(error.message).split('\n'));
         return undefined;
       }
       state.skillsCursor = 0;
       state.screen = 'skills';
+      return undefined;
+    }
+    if (action === 'instructions') {
+      try {
+        state.instructionChunks = await loadInstructionChunks();
+      } catch (error) {
+        showResult('Instructions unavailable', '', String(error.message).split('\n'));
+        return undefined;
+      }
+      state.instructionsCursor = 0;
+      state.screen = 'instructions';
       return undefined;
     }
     if (action === 'startup') {
@@ -334,7 +333,7 @@ export async function menuTui(config) {
       try {
         await setAutostart(config.runOnStartup, config.autoFetch);
         await savePreferences(config);
-        toast(`Run on startup: ${config.runOnStartup ? 'on' : 'off'}`);
+        toast(`Apply on sign-in: ${config.runOnStartup ? 'on' : 'off'}`);
       } catch (error) {
         config.runOnStartup = previous;
         showError(error);
@@ -344,43 +343,25 @@ export async function menuTui(config) {
     if (action === 'autofetch') {
       try {
         await toggleAutoFetch(config);
-        toast(`Auto background updates: ${config.autoFetch ? 'on' : 'off'}`);
+        toast(`Pull updates automatically: ${config.autoFetch ? 'on' : 'off'}`);
       } catch (error) {
-        showError(error);
-      }
-      return undefined;
-    }
-    if (action === 'installMissing') {
-      const previous = config.installMissing;
-      config.installMissing = !previous;
-      try {
-        await savePreferences(config);
-        toast(`Don't skip missing harnesses: ${config.installMissing ? 'on' : 'off'}`);
-      } catch (error) {
-        config.installMissing = previous;
         showError(error);
       }
       return undefined;
     }
     if (action === 'update') {
-      state.busy = 'Updating';
+      state.busy = 'Applying';
       state.spin = 0;
       render();
       try {
         const summary = await install(config, { quiet: true });
         await refreshDetected();
-        state.lastApplied = new Date();
-        state.resultTitle = 'Update complete';
-        state.resultSubtitle = `${summary.activeHarnesses.length} ready ${sym.dot} ${summary.skippedHarnesses.length} skipped`;
-        state.resultLines = installResultLines(summary, cols());
+        await refreshStatus();
+        showReport(applyReport(summary, cols() - 2));
       } catch (error) {
-        state.resultTitle = 'Update failed';
-        state.resultSubtitle = '';
-        state.resultLines = String(error.message).split('\n');
+        showResult('Apply failed', '', String(error.message).split('\n'), { tone: 'bad' });
       }
       state.busy = '';
-      state.resultScroll = 0;
-      state.screen = 'result';
       return undefined;
     }
     if (action === 'verify') {
@@ -388,18 +369,13 @@ export async function menuTui(config) {
       state.spin = 0;
       render();
       try {
-        const summary = await verify(config, { quiet: true });
-        state.resultTitle = 'Verification passed';
-        state.resultSubtitle = `${summary.checked.length} checked ${sym.dot} ${summary.skipped.length} skipped`;
-        state.resultLines = verifyResultLines(summary);
+        const check = await checkInstalled(config);
+        await refreshStatus();
+        showReport(verifyReport(check, cols() - 2), !check.ok);
       } catch (error) {
-        state.resultTitle = 'Verification failed';
-        state.resultSubtitle = '';
-        state.resultLines = String(error.message).split('\n');
+        showResult('Verification failed', '', String(error.message).split('\n'), { tone: 'bad' });
       }
       state.busy = '';
-      state.resultScroll = 0;
-      state.screen = 'result';
       return undefined;
     }
     return undefined;
@@ -411,7 +387,7 @@ export async function menuTui(config) {
     else if (key === 'down' || key === '\t') moveMain(1);
     else if (key === 'home' || key === 'g') state.mainIndex = 0;
     else if (key === 'end' || key === 'G') state.mainIndex = items.length - 1;
-    else if (key.length === 1 && key >= '1' && key <= '8') {
+    else if (/^[1-9]$/.test(key)) {
       const item = items.find(entry => entry.key === Number(key));
       if (item) {
         state.mainIndex = items.indexOf(item);
@@ -426,105 +402,76 @@ export async function menuTui(config) {
 
   async function handleAppsKey(key) {
     const last = ids.length;
-    const moveApps = direction => {
-      state.appsCursor = (state.appsCursor + direction + last + 1) % (last + 1);
-    };
-    if (key === 'up' || key === 'shift-tab') moveApps(-1);
-    else if (key === 'down' || key === '\t') moveApps(1);
-    else if (key === 'home' || key === 'g') state.appsCursor = 0;
-    else if (key === 'end' || key === 'G') state.appsCursor = last;
-    else if (key === 'x' || key === '\r' || key === '\n') {
+    const next = navigate(key, state.appsCursor, last);
+    if (next !== null) state.appsCursor = next;
+    else if (isSelect(key)) {
       if (state.appsCursor === last) state.screen = 'main';
       else {
         const id = ids[state.appsCursor];
-        await setEnabled(id, !config.enabledHarnesses.includes(id));
+        if (!isAvailable(id)) toast(`${presets[id].name} was not found on this machine`);
+        else {
+          const enabled = config.enabledHarnesses.includes(id);
+          await setHarnesses(enabled ? config.enabledHarnesses.filter(item => item !== id) : [...config.enabledHarnesses, id]);
+        }
       }
-    } else if (key === 'a') {
-      const previous = [...config.enabledHarnesses];
-      config.enabledHarnesses = [...ids];
-      try {
-        await savePreferences(config);
-        toast(`Saved ${sym.dot} ${config.enabledHarnesses.length} enabled`);
-      } catch (error) {
-        config.enabledHarnesses = previous;
-        showError(error);
-      }
-    } else if (key === 'n') {
-      const previous = [...config.enabledHarnesses];
-      config.enabledHarnesses = [];
-      try {
-        await savePreferences(config);
-        toast(`Saved ${sym.dot} ${config.enabledHarnesses.length} enabled`);
-      } catch (error) {
-        config.enabledHarnesses = previous;
-        showError(error);
-      }
-    } else if (key === 'f') {
-      const previous = [...config.enabledHarnesses];
-      config.enabledHarnesses = ids.filter(id => detected.get(id));
-      try {
-        await savePreferences(config);
-        toast(`Saved ${sym.dot} ${config.enabledHarnesses.length} enabled`);
-      } catch (error) {
-        config.enabledHarnesses = previous;
-        showError(error);
-      }
-    } else if (key === 'left' || key === 'h' || key === 'q' || key === 'esc') {
-      state.screen = 'main';
-    }
+    } else if (key === 'a') await setHarnesses(ids);
+    else if (key === 'n') await setHarnesses(config.enabledHarnesses.filter(id => !isAvailable(id)));
+    else if (isBack(key)) state.screen = 'main';
     return undefined;
   }
 
   async function handleSkillsKey(key) {
     const names = state.skillNames;
     const last = names.length;
-    const moveSkills = direction => {
-      state.skillsCursor = (state.skillsCursor + direction + last + 1) % (last + 1);
-    };
-    if (key === 'up' || key === 'shift-tab') moveSkills(-1);
-    else if (key === 'down' || key === '\t') moveSkills(1);
-    else if (key === 'home' || key === 'g') state.skillsCursor = 0;
-    else if (key === 'end' || key === 'G') state.skillsCursor = last;
-    else if (key === 'x' || key === '\r' || key === '\n') {
+    const next = navigate(key, state.skillsCursor, last);
+    if (next !== null) state.skillsCursor = next;
+    else if (isSelect(key)) {
       if (state.skillsCursor === last) state.screen = 'main';
       else {
         const name = names[state.skillsCursor];
-        await setSkillEnabled(name, config.disabledSkills.includes(name));
+        const disabled = config.disabledSkills.includes(name);
+        await setDisabledSkills(disabled ? config.disabledSkills.filter(item => item !== name) : [...config.disabledSkills, name]);
       }
-    } else if (key === 'a') {
-      const previous = [...config.disabledSkills];
-      config.disabledSkills = [];
-      try {
-        await savePreferences(config);
-        toast(`Saved ${sym.dot} ${skillInfoFor(config, names).detail}`);
-      } catch (error) {
-        config.disabledSkills = previous;
-        showError(error);
-      }
-    } else if (key === 'n') {
-      const previous = [...config.disabledSkills];
-      config.disabledSkills = [...names];
-      try {
-        await savePreferences(config);
-        toast(`Saved ${sym.dot} ${skillInfoFor(config, names).detail}`);
-      } catch (error) {
-        config.disabledSkills = previous;
-        showError(error);
-      }
-    } else if (key === 'left' || key === 'h' || key === 'q' || key === 'esc') {
-      state.screen = 'main';
-    }
+    } else if (key === 'a') await setDisabledSkills([]);
+    else if (key === 'n') await setDisabledSkills(names);
+    else if (isBack(key)) state.screen = 'main';
     return undefined;
   }
 
-  function handleResultKey(key) {
-    const visible = Math.max(1, rows() - 6);
+  async function handleInstructionsKey(key) {
+    const chunks = state.instructionChunks;
+    const arranged = arrangeInstructions(chunks, config);
+    const last = arranged.length;
+    const cursor = state.instructionsCursor;
+    const current = arranged[cursor];
+    const direction = key === 'K' || key === 'shift-up' ? -1 : (key === 'J' || key === 'shift-down' ? 1 : 0);
+    const next = navigate(key, cursor, last);
+    if (next !== null) state.instructionsCursor = next;
+    else if (isSelect(key)) {
+      if (!current) state.screen = 'main';
+      else await saveInstructions(draft => { draft.disabledInstructions = toggledDisabled(chunks, config, current.id); });
+    } else if (direction !== 0) {
+      const target = cursor + direction;
+      if (current && target >= 0 && target < last) {
+        const order = movedOrder(chunks, config, current.id, direction);
+        if (await saveInstructions(draft => { draft.instructionOrder = order; })) state.instructionsCursor = target;
+      }
+    } else if (key === 'a') await saveInstructions(draft => { draft.disabledInstructions = []; });
+    else if (key === 'n') await saveInstructions(draft => { draft.disabledInstructions = chunks.map(chunk => chunk.id); });
+    else if (key === 'r') await saveInstructions(draft => { draft.instructionOrder = []; });
+    else if (isBack(key)) state.screen = 'main';
+    return undefined;
+  }
+
+  async function handleResultKey(key) {
+    if (key === 'a' && state.resultFix) return activate('update');
+    const visible = Math.max(1, rows() - 7);
     const maxScroll = Math.max(0, state.resultLines.length - visible);
     if (key === 'up') state.resultScroll = Math.max(0, state.resultScroll - 1);
     else if (key === 'down' || key === '\t') state.resultScroll = Math.min(maxScroll, state.resultScroll + 1);
     else if (key === 'home' || key === 'g') state.resultScroll = 0;
     else if (key === 'end' || key === 'G') state.resultScroll = maxScroll;
-    else if (key === 'x' || key === '\r' || key === '\n' || key === 'right' || key === 'l' || key === 'left' || key === 'h' || key === 'q' || key === 'esc') {
+    else if (isSelect(key) || key === 'right' || key === 'l' || isBack(key)) {
       state.screen = 'main';
       state.resultScroll = 0;
     }
@@ -540,20 +487,14 @@ export async function menuTui(config) {
     if (state.screen === 'main') return handleMainKey(key);
     if (state.screen === 'apps') return handleAppsKey(key);
     if (state.screen === 'skills') return handleSkillsKey(key);
+    if (state.screen === 'instructions') return handleInstructionsKey(key);
     return handleResultKey(key);
   }
 
   await refreshDetected();
-  try {
-    state.skillNames = await sourceSkillNames();
-  } catch {
-    state.skillNames = [];
-  }
-  try {
-    state.lastApplied = await lastAppliedAt();
-  } catch {
-    state.lastApplied = null;
-  }
+  state.skillNames = await sourceSkillNames().catch(() => []);
+  state.instructionChunks = await loadInstructionChunks().catch(() => []);
+  await refreshStatus();
   input.resume();
   input.setRawMode(true);
   output.write('\x1b[?1049h\x1b[H\x1b[?25l');

@@ -27,19 +27,15 @@ Startup and automatic fetching are off by default. Turn on `runOnStartup` to app
 
 Git hooks reapply the setup after you commit, pull or rebase in this repository. The watcher also reapplies on each check when installed files no longer match a clean checkout, so local commits and config changes land even without a pull.
 
+## Instructions
+
+Each `.md` file in `agents/` is one section of the instructions. Setup joins the enabled sections, in order, into one file and writes it to every harness that reads instructions. Choose "Arrange instructions" in the menu to turn sections off or move them (Shift+Up/Down or J/K in the full screen menu). Your choice is stored in `config.json`, so it stays on your machine.
+
+The default order comes from the file names, so `10-personality.md` comes before `20-writing-patterns.md`. To add a section, add a file. A section you have not placed yet goes after the ones you have. `./setup compose` prints the merged result.
+
 ## Supported apps
 
-The menu supports Agent Skills, OpenAI Codex, Claude Code, Gemini CLI, GitHub Copilot CLI, Cursor, Windsurf, Cline, Roo Code, OpenCode, Google Antigravity, Kiro, Amp, Goose, and ZCode. It skips a harness when its existing install folder cannot be found.
-
-## Repository layout
-
-- `AGENTS.md` contains the shared instructions.
-- `skills/` contains the skills.
-- `config.json` contains your app and automation choices.
-- `setup.cmd` and `setup` open the installer.
-- `src/` contains the installer: `setup.mjs` dispatches commands, with `operations.mjs` doing the file work, `prompt.mjs` and `tui.mjs` holding the two menus, and `config.mjs`, `presets.mjs`, `ui.mjs`, `env.mjs` plus the fallback `default-config.json` beside them.
-
-Existing files are backed up under `~/.ai-setup-backup` before replacement. State under `~/.ai-setup-state` records only paths owned by this repository, so disabling an app or deleting a skill does not remove unrelated files.
+The menu supports Agent Skills, OpenAI Codex, Claude Code, Gemini CLI, GitHub Copilot CLI, Cursor, Windsurf, Cline, Roo Code, OpenCode, Google Antigravity, Kiro, Amp, Goose, and ZCode. An app that is not installed on this machine shows as off and is skipped. It switches on by itself once its install folder appears.
 
 ## Direct commands
 
@@ -49,6 +45,7 @@ The menu covers normal use. These commands are available for scripts:
 ./setup install
 ./setup verify
 ./setup list
+./setup compose
 ./setup watch
 ```
 

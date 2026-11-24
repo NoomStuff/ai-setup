@@ -22,7 +22,7 @@ export const presets = {
 export function harnesses(config) {
   return config.enabledHarnesses.map(id => {
     const value = presets[id];
-    if (!value) throw new Error(`Unknown harness "${id}" in local preferences.`);
+    if (!value) throw new Error(`Unknown app "${id}" in config.json.`);
     return { id, ...value };
   });
 }
@@ -39,8 +39,8 @@ export async function harnessIsInstalled(harness) {
   return exists(targetPath(harness.detect));
 }
 
-export async function harnessWillInstall(harness, config) {
-  return (await harnessIsInstalled(harness)) || harness.always === true || config.installMissing === true;
+export async function harnessWillInstall(harness) {
+  return harness.always === true || await harnessIsInstalled(harness);
 }
 
 export function relativeHome(path) {

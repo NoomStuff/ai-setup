@@ -1,38 +1,66 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { configPath, defaultConfigPath, exists } from './env.mjs';
+import { writeFileAtomic } from './fsutil.mjs';
 import { presets } from './presets.mjs';
 
-export async function loadConfig() {
-  const base = JSON.parse(await readFile(defaultConfigPath, 'utf8'));
-  const hasUserConfig = await exists(configPath);
-  const local = JSON.parse(await readFile(configPath, 'utf8').catch(() => '{}'));
-  const config = {
-    ...base,
-    ...local
-  };
-  if (typeof config.runOnStartup !== 'boolean') throw new Error('runOnStartup must be true or false.');
-  if (typeof config.autoFetch !== 'boolean') throw new Error('autoFetch must be true or false.');
-  config.installMissing ??= false;
-  if (typeof config.installMissing !== 'boolean') throw new Error('installMissing must be true or false.');
+const stringLists = {
+  enabledHarnesses: 'a list of harness IDs',
+  disabledSkills: 'a list of skill names',
+  instructionOrder: 'a list of instruction names',
+  disabledInstructions: 'a list of instruction names'
+};
+const flags = ['runOnStartup', 'autoFetch'];
+const preferenceKeys = [...Object.keys(stringLists), ...flags];
+
+export function normalizeConfig(base, local) {
+  const config = { ...base, ...local };
   config.enabledHarnesses ??= Object.keys(presets);
-  if (!Array.isArray(config.enabledHarnesses) || config.enabledHarnesses.some(id => typeof id !== 'string')) {
-    throw new Error('enabledHarnesses must be a list of harness IDs.');
+  for (const key of Object.keys(stringLists)) {
+    config[key] ??= [];
+    if (!Array.isArray(config[key]) || config[key].some(item => typeof item !== 'string')) {
+      throw new Error(`${key} must be ${stringLists[key]}.`);
+    }
   }
-  config.disabledSkills ??= [];
-  if (!Array.isArray(config.disabledSkills) || config.disabledSkills.some(name => typeof name !== 'string')) {
-    throw new Error('disabledSkills must be a list of skill names.');
+  for (const key of flags) {
+    if (typeof config[key] !== 'boolean') throw new Error(`${key} must be true or false.`);
   }
+  return config;
+}
+
+async function readJson(path, fallback) {
+  let source;
+  try { source = await readFile(path, 'utf8'); }
+  catch (error) {
+    if (error?.code === 'ENOENT' && fallback !== undefined) return fallback;
+    throw error;
+  }
+  try { return JSON.parse(source); }
+  catch (error) { throw new Error(`${path} is not valid JSON: ${error.message}`); }
+}
+
+export async function loadConfig() {
+  const base = await readJson(defaultConfigPath);
+  const hasUserConfig = await exists(configPath);
+  const config = normalizeConfig(base, await readJson(configPath, {}));
   if (!hasUserConfig) await savePreferences(config);
   return config;
 }
 
+export function preferencesOf(config) {
+  return Object.fromEntries(preferenceKeys.map(key => [key, config[key]]));
+}
+
 export async function savePreferences(config) {
-  const preferences = {
-    enabledHarnesses: config.enabledHarnesses,
-    disabledSkills: config.disabledSkills,
-    installMissing: config.installMissing,
-    runOnStartup: config.runOnStartup,
-    autoFetch: config.autoFetch
-  };
-  await writeFile(configPath, JSON.stringify(preferences, null, 2) + '\n');
+  await writeFileAtomic(configPath, JSON.stringify(preferencesOf(config), null, 2) + '\n');
+}
+
+// Applies the change in memory, saves it, and restores the previous values when saving fails.
+export async function updatePreferences(config, change) {
+  const previous = structuredClone(preferencesOf(config));
+  change(config);
+  try { await savePreferences(config); }
+  catch (error) {
+    Object.assign(config, previous);
+    throw error;
+  }
 }

@@ -1,42 +1,48 @@
 import { createInterface } from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
-import { harnesses, harnessIsInstalled, presets } from './presets.mjs';
-import { savePreferences } from './config.mjs';
+import { harnesses, harnessIsInstalled, harnessWillInstall, presets } from './presets.mjs';
+import { savePreferences, updatePreferences } from './config.mjs';
 import { toggleAutoFetch } from './preferences.mjs';
-import { install, setAutostart, sourceSkillNames, verify, lastAppliedAt, formatAgo } from './operations.mjs';
-import { ask, menuItems, printHarnessOptions, printHeader, printOptions, printSkillOptions, skillInfoFor, sym } from './ui.mjs';
+import { applyStatus, checkInstalled, install, setAutostart, sourceSkillNames } from './operations.mjs';
+import { printReport, verifyReport } from './reports.mjs';
+import { arrangeInstructions, instructionInfoFor, loadInstructionChunks, movedOrder, toggledDisabled } from './instructions.mjs';
+import { ask, menuItems, printHarnessOptions, printHeader, printInstructionOptions, printOptions, printSkillOptions, skillInfoFor, sym } from './ui.mjs';
 
 export async function chooseHarnesses(config, prompt) {
   const ids = Object.keys(presets);
   const rows = [];
   for (const [index, id] of ids.entries()) {
-    const detected = await harnessIsInstalled(presets[id]);
     rows.push({
       key: index + 1,
       name: presets[id].name,
       enabled: config.enabledHarnesses.includes(id),
-      detected,
-      willCreate: !detected && (presets[id].always === true || config.installMissing === true)
+      found: await harnessIsInstalled(presets[id]),
+      always: presets[id].always === true
     });
   }
-  printHeader('Choose harnesses', `${config.enabledHarnesses.length} enabled`);
+  for (const row of rows) row.enabled &&= row.found || row.always;
+  printHeader('Choose apps', `${rows.filter(row => row.enabled).length} enabled. Only apps found on this machine can be enabled.`);
   printHarnessOptions(rows);
-  const rawHarness = await ask(prompt, 'Toggle numbers with commas, "found" enables installed harnesses, Enter keeps this selection: ');
+  const rawHarness = await ask(prompt, 'Toggle numbers with commas, "all" enables every app found here, "none" disables them, Enter keeps this selection: ');
   if (rawHarness === null) return;
   const answer = rawHarness.trim().toLowerCase();
   if (!answer) return;
-  if (answer === 'found') {
-    config.enabledHarnesses = [];
-    for (const id of ids) if (await harnessIsInstalled(presets[id])) config.enabledHarnesses.push(id);
-  } else {
+  let enabled;
+  const available = rows.map(row => row.found || row.always);
+  if (answer === 'all') enabled = [...ids];
+  else if (answer === 'none') enabled = ids.filter((id, index) => !available[index] && config.enabledHarnesses.includes(id));
+  else {
     const indexes = answer.split(',').map(value => Number(value.trim()) - 1);
     if (!indexes.length || indexes.some(index => !ids[index])) throw new Error('Enter valid numbers separated by commas.');
+    const missing = indexes.find(index => !available[index]);
+    if (missing !== undefined) throw new Error(`${presets[ids[missing]].name} was not found on this machine.`);
     const selected = new Set(config.enabledHarnesses);
     for (const index of indexes) selected.has(ids[index]) ? selected.delete(ids[index]) : selected.add(ids[index]);
-    config.enabledHarnesses = ids.filter(id => selected.has(id));
+    enabled = ids.filter(id => selected.has(id));
   }
-  await savePreferences(config);
-  console.log(`\nSaved ${sym.dot} ${config.enabledHarnesses.length} enabled`);
+  await updatePreferences(config, draft => { draft.enabledHarnesses = enabled; });
+  const enabledCount = ids.filter((id, index) => available[index] && config.enabledHarnesses.includes(id)).length;
+  console.log(`\nSaved ${sym.dot} ${enabledCount} enabled`);
 }
 
 export async function chooseSkills(config, prompt, allSkills = null) {
@@ -47,26 +53,71 @@ export async function chooseSkills(config, prompt, allSkills = null) {
     enabled: !config.disabledSkills.includes(name)
   }));
   const enabledCount = rows.filter(row => row.enabled).length;
-  printHeader('Choose skills', `${enabledCount} of ${names.length} enabled`);
+  printHeader('Choose skills', `${enabledCount} of ${names.length} enabled. Skills you turn off are removed on the next apply.`);
   printSkillOptions(rows);
   const rawSkills = await ask(prompt, 'Toggle numbers with commas, "all" enables every skill, "none" disables every skill, Enter keeps this selection: ');
   if (rawSkills === null) return;
   const answer = rawSkills.trim().toLowerCase();
   if (!answer) return;
+  let disabledSkills;
   if (answer === 'all') {
-    config.disabledSkills = [];
+    disabledSkills = [];
   } else if (answer === 'none') {
-    config.disabledSkills = [...names];
+    disabledSkills = [...names];
   } else {
     const indexes = answer.split(',').map(value => Number(value.trim()) - 1);
     if (!indexes.length || indexes.some(index => !names[index])) throw new Error('Enter valid numbers separated by commas.');
     const disabled = new Set(config.disabledSkills);
     for (const index of indexes) disabled.has(names[index]) ? disabled.delete(names[index]) : disabled.add(names[index]);
-    config.disabledSkills = names.filter(name => disabled.has(name));
+    disabledSkills = names.filter(name => disabled.has(name));
   }
-  await savePreferences(config);
+  await updatePreferences(config, draft => { draft.disabledSkills = disabledSkills; });
   const kept = names.filter(name => !config.disabledSkills.includes(name)).length;
   console.log(`\nSaved ${sym.dot} ${kept} of ${names.length} enabled`);
+}
+
+export async function chooseInstructions(config, prompt, chunks = null) {
+  const available = chunks ?? await loadInstructionChunks();
+  const arranged = arrangeInstructions(available, config);
+  printHeader('Arrange instructions', `${instructionInfoFor(config, available).detail}. Sections are merged top to bottom.`);
+  printInstructionOptions(arranged.map((chunk, index) => ({ key: index + 1, ...chunk })));
+  const raw = await ask(prompt, 'Toggle numbers with commas, "up 2" or "down 2" moves a section, "all", "none" or "reset", Enter keeps this: ');
+  if (raw === null) return;
+  const answer = raw.trim().toLowerCase();
+  if (!answer) return;
+  const chunkAt = value => {
+    const chunk = arranged[Number(value) - 1];
+    if (!chunk) throw new Error(`Enter a number from 1 to ${arranged.length}.`);
+    return chunk;
+  };
+  const move = /^(up|down)\s+(\d+)$/.exec(answer);
+  let change;
+  if (answer === 'all') change = draft => { draft.disabledInstructions = []; };
+  else if (answer === 'none') change = draft => { draft.disabledInstructions = available.map(chunk => chunk.id); };
+  else if (answer === 'reset') change = draft => { draft.instructionOrder = []; };
+  else if (move) {
+    const order = movedOrder(available, config, chunkAt(move[2]).id, move[1] === 'up' ? -1 : 1);
+    change = draft => { draft.instructionOrder = order; };
+  } else {
+    const ids = answer.split(',').map(value => chunkAt(value.trim()).id);
+    const disabled = ids.reduce((current, id) => toggledDisabled(available, { disabledInstructions: current }, id), config.disabledInstructions);
+    change = draft => { draft.disabledInstructions = disabled; };
+  }
+  await updatePreferences(config, change);
+  console.log(`\nSaved ${sym.dot} ${instructionInfoFor(config, available).detail}`);
+}
+
+async function toggleFlag(config, key, label, sideEffect) {
+  const previous = config[key];
+  config[key] = !previous;
+  try {
+    await sideEffect?.();
+    await savePreferences(config);
+    console.log(`\n${label}: ${config[key] ? 'on' : 'off'}`);
+  } catch (error) {
+    config[key] = previous;
+    throw error;
+  }
 }
 
 export async function menuPrompt(config) {
@@ -75,46 +126,35 @@ export async function menuPrompt(config) {
     while (true) {
       try {
         const list = harnesses(config);
-        const found = (await Promise.all(list.map(harnessIsInstalled))).filter(Boolean).length;
-        const applied = await lastAppliedAt().catch(() => null);
+        const updating = (await Promise.all(list.map(harnessWillInstall))).filter(Boolean).length;
         const allSkills = await sourceSkillNames().catch(() => []);
-        printHeader('AI setup', applied ? `Last applied ${formatAgo(applied)}` : 'Never applied - run Apply setup');
-        printOptions(menuItems(config, skillInfoFor(config, allSkills), found));
+        const chunks = await loadInstructionChunks().catch(() => []);
+        printHeader('AI setup', (await applyStatus(config)).text);
+        const items = menuItems(config, { skills: skillInfoFor(config, allSkills), instructions: instructionInfoFor(config, chunks), updating });
+        printOptions(items);
         const rawChoice = await ask(prompt, 'Choose an option: ');
         if (rawChoice === null) return;
         const choice = rawChoice.trim();
-        if (choice === '1') await install(config);
-        else if (choice === '2') await verify(config);
-        else if (choice === '3') {
-          await chooseHarnesses(config, prompt);
-        } else if (choice === '4') {
-          await chooseSkills(config, prompt, allSkills);
-        } else if (choice === '5') {
-          const previous = config.runOnStartup;
-          config.runOnStartup = !previous;
-          try {
-            await setAutostart(config.runOnStartup, config.autoFetch);
-            await savePreferences(config);
-            console.log(`\nRun on startup: ${config.runOnStartup ? 'on' : 'off'}`);
-          } catch (error) {
-            config.runOnStartup = previous;
-            throw error;
-          }
-        } else if (choice === '6') {
+        if (choice === '') return;
+        const item = items.find(entry => String(entry.key) === choice);
+        if (!item) {
+          console.log(`Enter a number from 1 to ${items.filter(entry => !entry.sep).length}.`);
+          continue;
+        }
+        if (item.action === 'exit') return;
+        else if (item.action === 'update') await install(config);
+        else if (item.action === 'verify') {
+          const check = await checkInstalled(config);
+          printReport(verifyReport(check));
+          if (!check.ok) console.log('Choose Apply setup to fix this.\n');
+        } else if (item.action === 'harnesses') await chooseHarnesses(config, prompt);
+        else if (item.action === 'skills') await chooseSkills(config, prompt, allSkills);
+        else if (item.action === 'instructions') await chooseInstructions(config, prompt, chunks);
+        else if (item.action === 'startup') await toggleFlag(config, 'runOnStartup', 'Apply on sign-in', () => setAutostart(config.runOnStartup, config.autoFetch));
+        else if (item.action === 'autofetch') {
           await toggleAutoFetch(config);
-          console.log(`\nAuto background updates: ${config.autoFetch ? 'on' : 'off'}`);
-        } else if (choice === '7') {
-          const previous = config.installMissing;
-          config.installMissing = !previous;
-          try {
-            await savePreferences(config);
-            console.log(`\nDon't skip missing harnesses: ${config.installMissing ? 'on' : 'off'}`);
-          } catch (error) {
-            config.installMissing = previous;
-            throw error;
-          }
-        } else if (choice === '8' || choice === '') return;
-        else console.log('Enter a number from 1 to 8.');
+          console.log(`\nPull updates automatically: ${config.autoFetch ? 'on' : 'off'}`);
+        }
       } catch (error) {
         if (error?.name === 'AbortError') return;
         console.error(`\nError: ${String(error?.message ?? error).split('\n')[0]}`);

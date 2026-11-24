@@ -29,14 +29,16 @@ export function supportsUnicode(env = process.env, platform = process.platform, 
 export const unicode = supportsUnicode();
 
 export const sym = unicode
-  ? { check: '✓', dash: '–', rule: '─', right: '→', dot: '·', ellipsis: '…', upDown: '↑↓', back: '←' }
-  : { check: 'v', dash: '-', rule: '-', right: '->', dot: '-', ellipsis: '...', upDown: 'Up/Down', back: '<-' };
+  ? { check: '✓', dash: '–', rule: '─', right: '→', dot: '·', ellipsis: '…', upDown: '↑↓', back: '←', cross: '✗' }
+  : { check: 'v', dash: '-', rule: '-', right: '->', dot: '-', ellipsis: '...', upDown: 'Up/Down', back: '<-', cross: 'x' };
 
 const useColor = (output.isTTY ?? false) && !process.env.NO_COLOR;
 const paint = code => value => useColor ? `\x1b[${code}m${value}\x1b[0m` : value;
 export const bold = paint(1);
 export const dim = paint(2);
 export const green = paint(32);
+export const yellow = paint(33);
+export const red = paint(31);
 export const inverse = value => useColor ? `\x1b[7m${value}\x1b[0m` : value;
 
 export function printHeader(title, subtitle = '') {
@@ -59,19 +61,19 @@ export function printOptions(items) {
   console.log();
 }
 
-export function menuItems(config, skillInfo, foundCount = 0) {
+export function menuItems(config, { skills, instructions, updating = 0 }) {
   return [
-    { key: 1, label: 'Apply setup', detail: 'Copy skills and instructions to the harnesses', action: 'update' },
-    { key: 2, label: 'Verify setup', detail: 'Check if installed copies are correct', action: 'verify' },
+    { key: 1, label: 'Apply setup', detail: 'Copy your choices to the apps', hint: 'Installs your choices into every enabled app. Replaced files are backed up.', action: 'update' },
+    { key: 2, label: 'Verify setup', detail: 'Check the installed files', hint: 'Compares the installed files with your choices. Changes nothing.', action: 'verify' },
     { sep: true },
-    { key: 3, label: 'Choose harnesses', detail: `${config.enabledHarnesses.length} apps enabled, ${foundCount} found`, action: 'harnesses' },
-    { key: 4, label: 'Choose skills', detail: `${skillInfo.enabled} of ${skillInfo.total} enabled`, action: 'skills' },
+    { key: 3, label: 'Choose apps', detail: `${updating} ${updating === 1 ? 'app' : 'apps'} will be updated`, hint: 'Pick which coding apps get the setup. Apps that are not installed are skipped.', action: 'harnesses' },
+    { key: 4, label: 'Choose skills', detail: skills.detail, hint: 'Pick which skills are installed.', action: 'skills' },
+    { key: 5, label: 'Arrange instructions', detail: instructions.detail, hint: 'Pick and order the sections merged into one instructions file.', action: 'instructions' },
     { sep: true },
-    { key: 5, label: 'Run on startup', detail: config.runOnStartup ? 'on' : 'off', action: 'startup' },
-    { key: 6, label: 'Auto background updates', detail: config.autoFetch ? 'on' : 'off', action: 'autofetch' },
-    { key: 7, label: "Don't skip missing harnesses", detail: config.installMissing ? 'on' : 'off', action: 'installMissing' },
+    { key: 6, label: 'Apply on sign-in', detail: config.runOnStartup ? 'on' : 'off', hint: 'Applies the setup each time you sign in to this computer.', action: 'startup' },
+    { key: 7, label: 'Pull updates automatically', detail: config.autoFetch ? 'on' : 'off', hint: 'Every 15 minutes, pulls new changes from git and applies them.', action: 'autofetch' },
     { sep: true },
-    { key: 8, label: 'Exit', detail: '', action: 'exit' }
+    { key: 8, label: 'Exit', detail: '', hint: '', action: 'exit' }
   ];
 }
 
@@ -84,20 +86,26 @@ export function skillInfoFor(config, allSkills) {
   };
 }
 
-export function harnessStatusLabel(detected, willCreate) {
-  return (detected ? 'found' : (willCreate ? 'create' : 'not installed')).padEnd(13);
+export function checkbox(enabled) {
+  return enabled ? green('[x]') : dim('[ ]');
 }
 
-export function harnessStatus(detected, willCreate) {
-  const label = harnessStatusLabel(detected, willCreate);
-  return (detected || willCreate ? green : dim)(label);
+export const harnessStatusWidth = 11;
+
+export function harnessStatusLabel({ found, always }) {
+  if (found) return 'found';
+  return always ? 'will create' : 'not found';
+}
+
+export function harnessStatus(status) {
+  const label = harnessStatusLabel(status).padEnd(harnessStatusWidth);
+  return (status.found || status.always ? green : dim)(label);
 }
 
 export function printHarnessOptions(rows) {
   const nameWidth = Math.max(...rows.map(row => row.name.length));
   for (const row of rows) {
-    const box = row.enabled ? green('[x]') : dim('[ ]');
-    console.log(`  ${String(row.key).padStart(2)}  ${box}  ${row.name.padEnd(nameWidth)}  ${harnessStatus(row.detected, row.willCreate)}`);
+    console.log(`  ${String(row.key).padStart(2)}  ${checkbox(row.enabled)}  ${row.name.padEnd(nameWidth)}  ${harnessStatus(row)}`);
   }
   console.log();
 }
@@ -106,6 +114,14 @@ export function printSkillOptions(rows) {
   for (const row of rows) {
     const box = row.enabled ? green('[x]') : dim('[ ]');
     console.log(`  ${String(row.key).padStart(2)}  ${box}  ${row.name}`);
+  }
+  console.log();
+}
+
+export function printInstructionOptions(rows) {
+  const titleWidth = Math.max(...rows.map(row => row.title.length));
+  for (const row of rows) {
+    console.log(`  ${String(row.key).padStart(2)}  ${checkbox(row.enabled)}  ${row.title.padEnd(titleWidth)}  ${dim(row.id)}`);
   }
   console.log();
 }
@@ -124,22 +140,4 @@ export async function ask(prompt, query) {
   } finally {
     if (onClose) prompt.removeListener('close', onClose);
   }
-}
-
-export function printResultGroups(okTitle, okItems, skipTitle, skipItems) {
-  if (okItems.length) {
-    console.log(`\n${green(sym.check)} ${bold(okTitle)}`);
-    for (const item of okItems) {
-      console.log(`  ${item.name}`);
-      for (const line of item.lines) console.log(`    ${dim(line)}`);
-    }
-  }
-  if (skipItems.length) {
-    console.log(`\n${dim(sym.dash)} ${bold(skipTitle)}`);
-    for (const item of skipItems) {
-      console.log(`  ${item.name}`);
-      for (const line of item.lines) console.log(`    ${dim(line)}`);
-    }
-  }
-  console.log();
 }
