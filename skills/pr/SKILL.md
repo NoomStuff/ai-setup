@@ -14,10 +14,10 @@ Finish any requested changes before opening a pull request. Follow the process i
 
 ## Title and body
 
-Match the title to the commit style of the repository. Keep the body short:
+Match the title to the commit style of the repository. Keep the body short and to the point:
 
-- What changed and why, as the gist, not a file-by-file list.
-- How you verified it. Name the tests or commands you actually ran. If something is unverified, say so.
+- What changed and why, as the gist, not a file-by-file list. It's more important that a human reviewer gets what prompted the change and why its better.
+- How you verified/tested it, if you or a human actually tried the changes. If something is unverified, say so.
 - Anything the reviewer should look at closely or decide on.
 
 Follow the writing advice in the system prompt. Put roles, placeholders, and code like `@types/node` in backticks.
