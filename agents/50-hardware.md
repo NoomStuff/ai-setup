@@ -32,3 +32,7 @@
 
 - OS: Synology DSM Linux
 - Specs: Marvell Armada 385 88F6820, 454 GB HDD
+
+## Phone
+
+- Type: iPhone 14 Pro

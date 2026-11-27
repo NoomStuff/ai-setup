@@ -5,53 +5,36 @@ description: Design new app architecture, review existing apps, or refactor subs
 
 # App architecture
 
-Make codebase easier to understand, change, and trust. Replace large parts when that solves a real problem. Good architecture should reduce the effort of working on the app, not just make the file tree busier.
+Make the codebase easier to understand, change and trust. Replace large parts when that solves a real problem. A busier file tree is not better architecture.
 
-## Ownership
+This skill owns state, module boundaries, data contracts, persistence, reliability, performance and code quality. `ux-product-designer` owns behavior and wording, `ui-visual-designer` owns appearance. A full review can use all three. Internal cleanup keeps the agreed behavior.
 
-This skill owns internal state, module boundaries, data contracts, persistence, reliability, performance, and structural code quality.
+## Understand first
 
-Use `ux-product-designer` for user goals, terminology, interaction rules, and user-visible states. Use `ui-visual-designer` for appearance, styling, motion, and visual QA. A full app review can use all three; internal cleanup should preserve the agreed product behavior.
+Read the implementation and primary flow. Be direct about weak design and propose substantial changes when justified. Note what works and must stay, including small interactions that make the app feel good. Surprising behavior may be intentional, so investigate before calling it a bug.
 
-## Understand before changing
-
-Inspect the actual implementation and primary flow. Establish what already works and what should stay the same, including the small interactions that make the app feel good. Surprising behavior may be intentional. Investigate before calling it a bug.
-
-Be direct about weak design and propose substantial changes when justified. Respect whether the user asked for findings, planning, or implementation, including any areas they excluded along the way.
-
-For reviews, prioritize problems by their effect on correctness, usability, performance, and future work. Explain the concrete problem, the responsible code, and what the change improves. Separate verified failures from concerns and preferences.
+Respect whether I asked for findings, a plan or implementation, and any areas I excluded along the way. In reviews, rank problems by effect on correctness, usability, performance and future work. Explain the concrete problem, the responsible code and what the fix improves. Separate verified failures from concerns and preferences.
 
 ## New apps
 
-Start from the intended workflow and a concrete understanding of the app's objects, actions, and saved state. Resolve ambiguity that changes what gets built without turning routine implementation choices into questions.
+Start from the workflow and the app's objects, actions and saved state. Ask only about ambiguity that changes what gets built. Study reference projects I give you and decide what to reuse, adapt or rebuild. Keep to the chosen stack and scope. When asked to implement, finish a usable app, not a shell or mockup.
 
-Inspect reference projects when the user supplies them. Be deliberate about what to reuse, adapt, or build fresh. Respect the chosen stack and product scope. When implementation is requested, carry the work through to a usable app rather than stopping at a shell or mockup.
+## Structure
 
-## Structure and code quality
+- Use strict types when available, including at boundaries, and check the tooling enforces them.
+- Give state and behavior clear owners. Keep it local until sharing has a purpose, and avoid duplicate representations that can drift.
+- Split by responsibility and reuse where repetition is meaningful. Avoid both huge mixed files and tiny files that scatter one operation. An abstraction should make the next change easier.
+- Remove dead code, redundant wrappers, obsolete settings and replaced paths. Backwards compatibility isn't a default requirement unless requested.
+- Cut defensive code you can't justify. Keep protection at external boundaries and around consequential operations.
 
-- Use strict types across the implementation and its boundaries when available. Check that the tooling actually enforces them.
-- Give state and behavior clear owners. Keep state local until sharing it has a purpose, and avoid duplicate representations that can drift apart.
-- Split by responsibility, reuse, or meaningful boundaries. Avoid both unrelated logic in one massive file and tiny files that scatter a simple operation.
-- Reuse components and functions where repetition is meaningful. Abstractions should make the next change easier to follow.
-- Remove dead code, redundant wrappers, obsolete settings, and replaced execution paths. Backwards compatibility is not a default requirement unless requested.
-- Cut defensive code that cannot explainably earn its place. Keep concise protection against real failures at external boundaries and during consequential operations.
-
-Fewer lines are useful only when the result stays clear and preserves the required behavior. Do not quietly remove guarantees or user data to simplify an implementation. Explain changes that are not an obvious improvement.
+Fewer lines only help if the result stays clear and keeps the required behavior. Never quietly drop guarantees or user data to simplify, and explain changes that aren't obvious improvements.
 
 ## Tests
 
-Use the project's relevant formatting, lint, strict type checks, build, and tests.
+- Protect meaningful behavior and real failure modes, not trivia. We don't need coverage numbers, just confidence the critical parts don't regress.
+- Remove temporary and duplicate tests and ones that restate the implementation. Rewrite or remove stale ones.
+- Use whatever verifies best, which may mean running and driving the app. Add ways for agents to check app state when useful.
 
-- Tests should protect meaningful behavior or real failure modes.
-- Avoid duplicate coverage and assertions that only restate the implementation.
-- Tests have to remain useful and relevant even after the current work is done. Remove or rewrite tests that are no longer meaningful. Clean up temporary tests and do not add uselessly minute coverage.
-- Pick testing methods that are most useful for the app, implement features that allow agents like you to easily and confidently verify changes & app state when applicable. Sometimes unit tests are fine, but other times the app actually needs to be run and interacted with.
-- We do not need 100% coverage, just be confident that the most critical parts don't regress.
+## Verify
 
-## Preserve behavior and verify
-
-Compare the actual app before and after structural changes. **Regressions are a NO GO**.
-
-Investigate performance with workloads relevant to the app. Check whether the change improves responsiveness and resource use while retaining the expected results.
-
-Report what changed, why it helps, and what was verified. Call out intentional behavior changes, non-obvious tradeoffs, remaining concerns, and anything important that could not be checked.
+**Regressions are a NO GO.** Run the project's checks and compare the real app before and after. For performance, measure realistic workloads, check that responsiveness and resource use actually improve, and confirm results stay correct. Report what changed, why it helps, what you verified, intentional behavior changes, non-obvious tradeoffs, remaining concerns, and what you couldn't check.

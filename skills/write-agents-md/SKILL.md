@@ -1,67 +1,39 @@
 ---
 name: write-agents-md
-description: Use when the user asks to write or improve the project's AGENTS.md file.
+description: Use when you need to write or improve the project's AGENTS.md file.
 ---
 
 # Write AGENTS.md
 
-Write a compact file that changes how future agents make decisions. The strongest examples are short product manuals, not repository summaries or coding-style dumps.
+Write a compact file that changes how future agents make decisions. The best ones read like short product manuals, not repo summaries or coding-style dumps. My AGENTS.md files explain **WHY** and **HOW** we build, not **WHAT** or **WHERE**.
 
-My AGENTS.md's explain **WHY** and **HOW** we build, not **WHAT** or **WHERE**.
-
-Key refrence files:
-- [Better Osiris](https://github.com/noomstuff/better-osiris/blob/main/AGENTS.md)
+Key reference files:
+- [AcroClip](https://github.com/noomstuff/acroclip/blob/main/AGENTS.md)
 - [AttaCut](https://github.com/noomstuff/attacut/blob/main/AGENTS.md)
-- [Image Deduplicator](https://github.com/noomstuff/image-deduplicator/blob/main/AGENTS.md)
+- [Better Osiris](https://github.com/noomstuff/better-osiris/blob/main/AGENTS.md)
+- [Deduup](https://github.com/noomstuff/deduup/blob/main/AGENTS.md)
 
 ## Understand the project
 
-Read existing instruction files and enough of the repository to understand the product, its main flows, terminology, risks, and verified commands. Check AGENTS.md history or prior user threads when available to analyze the context.
+Read existing instruction files and enough of the repo to know the product, its main flows, terms, risks and verified commands. Check AGENTS.md history or past threads when available. Ask only when the target or a product decision can't be inferred.
 
-Separate the scopes:
+## What goes in
 
-- Global files hold durable personal preferences and stable environment facts.
-- Project files hold product priorities, boundaries, domain language, non-obvious architecture, safety rules, and commands.
-- Nested files narrow their parent. Do not repeat inherited rules.
+One short description of the product and intended experience, then only the sections it needs, such as ordered priorities, scope boundaries, safety or correctness rules, a glossary of important terms, non-obvious architecture and ownership, and verified test and release rules, especially around destructive data.
 
-Ask only when the target or a product decision cannot be inferred.
+- Write observable rules. "Prioritize safety" says little. "A removal candidate stays at its source until final confirmation" constrains implementation.
+- Keep my wording and personality. Better Osiris saying the official client "annoys me" explains more than corporate prose.
+- Global files hold durable personal preferences and stable environment facts. Nested files narrow their parent. Don't repeat inherited rules.
+- Leave out generic advice, directory trees, dependency lists and other facts easy to rediscover, long command lists, temporary tasks, bug lists and speculative rules.
 
-## Write what agents cannot safely infer
+## What stays out
 
-Start with one short description of the product and intended experience. Add only the sections the project needs. Useful material includes:
+Don't force a template. AttaCut needs export guarantees, Better Osiris needs view boundaries and timetable terms, Deduup needs reversible file states. Structures differ because risks differ.
 
-- Ordered priorities that resolve tradeoffs.
-- Scope boundaries that prevent feature drift.
-- Concrete safety or correctness invariants.
-- A glossary of canonical terms when wording affects code, UI, or behavior.
-- Ownership boundaries between important systems or views.
-- Verified test and release rules, especially destructive-data warnings.
+- Command lists, directory trees, dependency lists, and other facts easy to rediscover.
+- Temporary tasks, bug lists, and speculative rules.
+- Generic advice, like "use the right tool for the job" or "keep your code clean."
 
-Write observable rules. "Prioritize safety" says little. "A removal candidate stays at its source until final confirmation" constrains implementation.
+## Revising
 
-Preserve the user's precise language and some personality. Better Osiris saying the official client "annoys me" explains the product more efficiently than corporate prose would.
-
-## Keep it lean
-
-Leave out:
-
-- Generic advice such as writing clean code.
-- Directory trees, dependency lists, and facts easy to rediscover.
-- Temporary tasks, bug lists, and speculative future rules.
-- Duplicated global guidance.
-- Excessively long command lists.
-
-Do not force a standard template. AttaCut needs export guarantees. Better Osiris needs view boundaries and timetable terms. Image Deduplicator needs reversible file states. Their structures differ because their risks differ.
-
-## Revise instead of accumulating
-
-When updating a file, preserve deliberate choices, fix stale details, and replace vague wording. Add a rule only after a real concept or recurring failure justifies it. Prefer rewriting a section over appending exceptions.
-
-Before finishing, challenge every line:
-
-- Will this change an agent's choice?
-- Will it remain true across many tasks?
-- Is it supported by the product or user history?
-- Does it belong at this scope?
-
-Delete lines that fail. Report the meaningful changes to the user.
+Keep deliberate choices, fix stale details and sharpen vague lines. Prefer rewriting a section over appending exceptions, and add a rule only after a real concept or recurring failure justifies it. Delete any line that won't change an agent's choice, won't hold across many tasks, isn't supported by the product or user history, or belongs at another scope. Report the meaningful changes.
