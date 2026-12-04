@@ -5,7 +5,7 @@ description: Push to a live preview deployment after every turn. Use only when t
 
 # Preview
 
-After every turn, push the work to a preview branch so I can see it live. Keep doing this, even after a merge, until I explicitly say stop. Where this process conflicts with my request, AGENTS.md, another skill or any other process, they win, in that order.
+Push the work to a preview branch so I can see it live. Keep updating it after every turn, until I explicitly say to stop or merge. Where this process conflicts with my request, AGENTS.md, another skill or any other process, they win, in that order.
 
 1. Check the branch, working tree and commit style, preserving unrelated changes. Use an existing preview branch unless another worktree holds it or it has changes unrelated to this thread, otherwise create one. Bring it to the main branch's commit before your first change.
 2. Once the requested changes are done, commit and push (`yeet` has the commit rules, if available). Never push to main unless explicitly told to.

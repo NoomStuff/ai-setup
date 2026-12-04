@@ -1,6 +1,6 @@
 ---
 name: pitch
-description: Use when the user asks to pitch or mock them a set of designs or improvements.
+description: Use when the user asks to pitch ("pitch me ...") a set of designs or improvements.
 ---
 
 # Pitch
