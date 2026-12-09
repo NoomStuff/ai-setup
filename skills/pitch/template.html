@@ -5,65 +5,72 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pitches</title>
 <style>
-  :root { color-scheme: dark; --bg: #111; --panel: #1b1b1a; --text: #ecebe7; --muted: #9a978f; --line: #2f2e2b; --link: #8fb0ff; --warn: #ff6b6b; --warn-bg: #3a1716; }
+  :root { color-scheme: dark; --bg: #000; --panel: #1b1b1a; --text: #ecebe7; --muted: #9a978f; --line: #2f2e2b; --accent: #8fb0ff; --star: #f5c451; --good: #8fd6a3; --wild: #c7a8ff; --warn: #ff6b6b; --warn-bg: #3a1716; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 system-ui, sans-serif; }
-  .page { max-width: 1120px; margin: 0 auto; padding: 40px 16px 56px; }
-  header { padding-bottom: 24px; border-bottom: 1px solid var(--line); }
-  h1 { margin: 0 0 8px; font-size: 1.75rem; line-height: 1.2; }
-  .summary { margin: 0 0 16px; max-width: 72ch; color: var(--muted); }
-  nav { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.9rem; }
-  nav a { color: var(--link); text-decoration: none; }
-  nav a:hover { text-decoration: underline; }
-  section { padding: 32px 0; border-bottom: 1px solid var(--line); scroll-margin-top: 16px; }
-  h2 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 10px; font-size: 1.25rem; line-height: 1.3; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  h1 { margin: 0 0 14px; font-size: 1.5rem; line-height: 1.2; }
+  nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+  nav button { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font-size: 0.875rem; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  nav .n { margin-right: 6px; font-variant-numeric: tabular-nums; opacity: 0.7; }
+  nav button:hover { color: var(--text); }
+  nav button[aria-current="true"] { border-color: var(--accent); color: var(--text); background: var(--panel); }
+  nav button.starred { color: var(--star); }
+  .head { padding-top: 24px; }
+  .measure { position: absolute; visibility: hidden; }
+  h2 { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 8px; font-size: 1.25rem; line-height: 1.3; }
   .num { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 500; }
-  .scope { margin-left: auto; font-size: 0.8rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
+  .star { margin: -4px -6px 0 auto; flex: none; width: 32px; height: 32px; border-radius: 50%; color: var(--muted); font-size: 1.15rem; line-height: 1; }
+  .star:hover { color: var(--text); }
+  .star[aria-pressed="true"] { color: var(--star); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; padding: 0; list-style: none; }
+  .tags li { padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+  .tags .recommended { border-color: #3f7a52; color: var(--good); }
+  .tags .wild { border-color: #6a4e93; color: var(--wild); }
   .why, .note { margin: 0 0 8px; max-width: 72ch; }
   .note { color: var(--muted); }
   .warning { margin: 12px 0 0; padding: 8px 12px; border: 1px solid var(--warn); border-radius: 6px; background: var(--warn-bg); color: var(--warn); font-size: 0.9rem; font-weight: 600; }
-  .warning[hidden] { display: none; }
-  .shot-label { margin: 20px 0 0; color: var(--muted); font-size: 0.9rem; font-weight: 600; }
-  .compare { --position: 50%; position: relative; margin-top: 16px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); touch-action: pan-y; user-select: none; cursor: ew-resize; }
-  .compare img { display: block; pointer-events: none; -webkit-user-drag: none; }
-  .compare img.before { width: 100%; height: auto; }
-  .compare img.after { position: absolute; inset: 0; width: 100%; height: 100%; clip-path: inset(0 0 0 var(--position)); }
-  .label { position: absolute; bottom: 10px; padding: 2px 8px; border-radius: 4px; background: #000a; color: #fff; font-size: 0.75rem; font-weight: 700; pointer-events: none; transition: opacity 0.15s; }
+  .compare { --position: 50%; position: relative; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); touch-action: pan-y; user-select: none; cursor: ew-resize; }
+  .compare img { display: block; width: 100%; height: auto; pointer-events: none; -webkit-user-drag: none; }
+  .compare img.after { position: absolute; inset: 0; height: 100%; clip-path: inset(0 0 0 var(--position)); }
+  .compare.portrait { max-width: 420px; }
+  .compare.single { cursor: auto; }
+  .compare.single img.after { position: static; height: auto; clip-path: none; }
+  .label, .shot-label { position: absolute; z-index: 1; bottom: 10px; padding: 3px 10px; border-radius: 6px; background: #000c; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: 0 0 0 1px #fff2; color: #fff; font-size: 0.8125rem; font-weight: 600; line-height: 1.4; white-space: nowrap; pointer-events: none; transition: opacity 0.15s; }
+  .shot-label { top: 10px; bottom: auto; left: 50%; transform: translateX(-50%); }
+  .dragging .shot-label { opacity: 0; }
   .label.before { left: 10px; }
   .label.after { right: 10px; }
   .label.hidden { opacity: 0; }
   .divider { position: absolute; top: 0; bottom: 0; left: var(--position); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px #0007; outline: none; }
   .grip { position: absolute; top: 50%; left: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; display: grid; place-items: center; border-radius: 50%; background: #fff; color: #1a1a18; box-shadow: 0 0 0 1px #0007, 0 2px 8px #0006; transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1); }
-  .compare.single { cursor: auto; }
-  .compare.single img.after { position: static; height: auto; clip-path: none; }
   .compare.dragging .grip, .divider:focus .grip { transform: scale(1.12); }
   .divider:focus-visible .grip { outline: 2px solid #fff; outline-offset: 2px; }
 </style>
 </head>
 <body>
-<div class="page">
-  <header>
-    <h1 id="title"></h1>
-    <p class="summary" id="summary"></p>
-    <nav id="toc" aria-label="Pitches"></nav>
-  </header>
-  <main id="pitches"></main>
-</div>
+<h1 id="title"></h1>
+<nav id="nav" aria-label="Pitches"></nav>
+<main>
+  <div class="head" id="head"></div>
+  <div id="shots"></div>
+</main>
 
-<!-- Only edit this JSON block. Image paths are relative to this file. Give a pitch one shot per screen it touches. "label" is optional, and so is "before": leave it out for a screen that is new. Every before and after pair must have identical pixel dimensions. -->
+<!-- Pitch data. "label", "before", "tags" and "note" are optional. Shots are base64 data URIs, or paths while drafting. -->
 <script type="application/json" id="data">
 {
-  "title": "Pitch title",
-  "summary": "One or two sentences on what these pitches cover.",
+  "title": "Project: what the pitches cover",
   "pitches": [
     {
-      "title": "Pitch title",
-      "scope": "Small",
-      "why": "The problem visible in the before shot, what changed, and what it does for the user.",
-      "note": "Optional tradeoffs or open questions.",
+      "id": 1,
+      "short": "Compact settings",
+      "title": "Settings fit on one screen",
+      "tags": ["small", "polish", "recommended"],
+      "why": "The export toggle sits below the fold.",
+      "note": "Labels shorten to fit.",
       "shots": [
-        { "label": "Settings", "before": "shots/01/settings-before.png", "after": "shots/01/settings-after.png" },
-        { "label": "New welcome screen", "after": "shots/01/welcome-after.png" }
+        { "label": "Settings", "before": "shots/1/settings-before.webp", "after": "shots/1/settings-after.webp" },
+        { "label": "Welcome", "after": "shots/1/welcome-after.webp" }
       ]
     }
   ]
@@ -74,81 +81,118 @@
 (() => {
   "use strict";
   const data = JSON.parse(document.getElementById("data").textContent);
-  document.title = data.title || "Pitch";
-  document.getElementById("title").textContent = data.title || "Pitch";
-  document.getElementById("summary").textContent = data.summary || "";
-  const toc = document.getElementById("toc");
-  const main = document.getElementById("pitches");
-  const header = `
-    <h2><span class="num"></span><span class="title"></span><span class="scope"></span></h2>
-    <p class="why"></p>
-    <p class="note"></p>`;
-  const shotTemplate = `
-    <p class="shot-label"></p>
-    <p class="warning" role="alert" hidden></p>
-    <div class="compare">
-      <img class="before" alt="">
-      <img class="after" alt="">
-      <span class="label before">Before</span>
-      <span class="label after">After</span>
-      <div class="divider" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
-        <div class="grip"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 5 2.5 9l4 4M11.5 5l4 4-4 4"/></svg></div>
-      </div>
-    </div>`;
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  };
+  document.title = data.title;
+  $("title").textContent = data.title;
 
-  (data.pitches || []).forEach((pitch, index) => {
-    const n = index + 1;
-    const link = document.createElement("a");
-    link.href = `#pitch-${n}`;
-    link.textContent = `${n}. ${pitch.title}`;
-    toc.appendChild(link);
-
-    const section = document.createElement("section");
-    section.id = `pitch-${n}`;
-    section.innerHTML = header;
-    main.appendChild(section);
-    const h = (sel) => section.querySelector(sel);
-    h(".num").textContent = String(n).padStart(2, "0");
-    h(".title").textContent = pitch.title;
-    if (pitch.scope) h(".scope").textContent = pitch.scope; else h(".scope").remove();
-    h(".why").textContent = pitch.why;
-    if (pitch.note) h(".note").textContent = pitch.note; else h(".note").remove();
-
-    (pitch.shots || []).forEach((shot) => addShot(section, pitch.title, shot));
+  const storeKey = `pitch-stars:${data.title}`;
+  const stars = new Set((() => { try { return JSON.parse(localStorage.getItem(storeKey)) || []; } catch { return []; } })());
+  const tabs = new Map();
+  data.pitches.forEach((pitch) => {
+    pitch.id = String(pitch.id);
+    const tab = el("button");
+    tab.append(el("span", "n", pitch.id), pitch.short);
+    tab.title = pitch.title;
+    tab.setAttribute("aria-label", `${pitch.id}. ${pitch.title}`);
+    tab.classList.toggle("starred", stars.has(pitch.id));
+    tab.addEventListener("click", () => show(pitch.id));
+    tabs.set(pitch.id, tab);
+    $("nav").appendChild(tab);
   });
 
-  function addShot(section, pitchTitle, shot) {
-    const figure = document.createElement("div");
-    figure.innerHTML = shotTemplate;
-    section.appendChild(figure);
-    const q = (sel) => figure.querySelector(sel);
-    const name = shot.label ? `${pitchTitle}, ${shot.label}` : pitchTitle;
-    if (shot.label) q(".shot-label").textContent = shot.label; else q(".shot-label").remove();
+  function toggleStar(id, button) {
+    stars.has(id) ? stars.delete(id) : stars.add(id);
+    button.setAttribute("aria-pressed", String(stars.has(id)));
+    tabs.get(id).classList.toggle("starred", stars.has(id));
+    try { localStorage.setItem(storeKey, JSON.stringify([...stars])); } catch {}
+  }
 
-    const compare = q(".compare"), before = q("img.before"), after = q("img.after");
-    const divider = q(".divider"), warning = q(".warning");
-    const labelBefore = q(".label.before"), labelAfter = q(".label.after");
-    before.alt = `${name}, before`;
+  function buildHead(pitch) {
+    const head = el("div", "head");
+    const h2 = el("h2");
+    const star = el("button", "star", "★");
+    star.setAttribute("aria-label", `Star pitch ${pitch.id}`);
+    star.setAttribute("aria-pressed", String(stars.has(pitch.id)));
+    star.addEventListener("click", () => toggleStar(pitch.id, star));
+    h2.append(el("span", "num", pitch.id), el("span", "", pitch.title), star);
+    head.appendChild(h2);
+    if (pitch.tags?.length) {
+      const tags = el("ul", "tags");
+      pitch.tags.forEach((tag) => tags.appendChild(el("li", tag.toLowerCase(), tag)));
+      head.appendChild(tags);
+    }
+    head.appendChild(el("p", "why", pitch.why));
+    if (pitch.note) head.appendChild(el("p", "note", pitch.note));
+    return head;
+  }
+
+  let reserved = "";
+  function reserve() {
+    const measure = el("div", "measure");
+    measure.style.width = `${$("head").offsetWidth}px`;
+    data.pitches.forEach((pitch) => measure.appendChild(buildHead(pitch)));
+    $("head").after(measure);
+    const heights = [...measure.children].map((head) => head.offsetHeight).sort((a, b) => a - b);
+    measure.remove();
+    const median = heights[Math.floor(heights.length / 2)];
+    reserved = `${Math.max(...heights.filter((h) => h <= median * 1.5))}px`;
+    $("head").style.minHeight = reserved;
+  }
+  window.addEventListener("resize", reserve);
+
+  function show(id, scroll = true) {
+    const index = Math.max(0, data.pitches.findIndex((p) => p.id === id));
+    const pitch = data.pitches[index];
+    tabs.forEach((tab, tabId) => tab.setAttribute("aria-current", String(tabId === pitch.id)));
+    history.replaceState(null, "", `#${pitch.id}`);
+    const head = buildHead(pitch);
+    head.id = "head";
+    head.style.minHeight = reserved;
+    $("head").replaceWith(head);
+    const shots = el("div");
+    pitch.shots.forEach((shot) => addShot(shots, pitch, shot));
+    $("shots").replaceWith(Object.assign(shots, { id: "shots" }));
+    if (scroll) $("nav").scrollIntoView({ block: "nearest" });
+  }
+
+  function addShot(section, pitch, shot) {
+    const name = `Pitch ${pitch.id}${shot.label ? `, ${shot.label}` : ""}`;
+    const compare = el("div", "compare");
+    section.appendChild(compare);
+    const fail = () => compare.replaceWith(el("p", "warning", `${name} failed to load.`));
+
+    const after = el("img", "after");
     after.alt = `${name}, after`;
-    divider.setAttribute("aria-label", `${name} comparison`);
-
-    const loaded = (img) => new Promise((resolve, reject) => {
-      img.addEventListener("load", () => img.decode().then(resolve, resolve), { once: true });
-      img.addEventListener("error", reject, { once: true });
-    });
-    const failed = () => {
-      warning.textContent = "An image failed to load. Check the paths in the data block.";
-      warning.hidden = false;
-      compare.hidden = true;
-    };
-
+    after.addEventListener("error", fail);
+    after.addEventListener("load", () => compare.classList.toggle("portrait", after.naturalHeight > after.naturalWidth));
+    after.src = shot.after;
+    const label = shot.label ? el("span", "shot-label", shot.label) : "";
     if (!shot.before) {
       compare.classList.add("single");
-      compare.replaceChildren(after);
-      loaded(after).catch(failed);
-      after.src = shot.after;
+      compare.append(after, label);
       return;
     }
+
+    const before = el("img", "before");
+    before.alt = `${name}, before`;
+    before.addEventListener("error", fail);
+    before.src = shot.before;
+    const labelBefore = el("span", "label before", "Before");
+    const labelAfter = el("span", "label after", "After");
+    const divider = el("div", "divider");
+    divider.tabIndex = 0;
+    divider.innerHTML = `<div class="grip"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 5 2.5 9l4 4M11.5 5l4 4-4 4"/></svg></div>`;
+    divider.setAttribute("role", "slider");
+    divider.setAttribute("aria-label", `${name} comparison`);
+    divider.setAttribute("aria-valuemin", "0");
+    divider.setAttribute("aria-valuemax", "100");
+    compare.append(before, after, label, labelBefore, labelAfter, divider);
 
     let position = 50;
     const set = (value) => {
@@ -186,18 +230,20 @@
       if (!(key in moves)) return;
       set(moves[key]);
       event.preventDefault();
+      event.stopPropagation();
     });
-
-    const ready = Promise.all([loaded(before), loaded(after)]);
-    before.src = shot.before;
-    after.src = shot.after;
-    ready.then(() => {
-      const [bw, bh, aw, ah] = [before.naturalWidth, before.naturalHeight, after.naturalWidth, after.naturalHeight];
-      if (bw === aw && bh === ah) return;
-      warning.textContent = `Sizes differ: before is ${bw}×${bh}, after is ${aw}×${ah}. Retake both at the same size.`;
-      warning.hidden = false;
-    }, failed);
   }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.target.closest?.("[role=slider], input, textarea") || event.altKey || event.ctrlKey || event.metaKey) return;
+    const index = data.pitches.findIndex((p) => tabs.get(p.id).getAttribute("aria-current") === "true");
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    const target = step && data.pitches[index + step];
+    if (target) show(target.id);
+  });
+
+  if (data.pitches.length) reserve();
+  if (data.pitches.length) show(decodeURIComponent(location.hash.slice(1)), false);
 })();
 </script>
 </body>
