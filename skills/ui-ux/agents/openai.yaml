@@ -1,0 +1,4 @@
+interface:
+  display_name: "UI/UX"
+  short_description: "Design, build and clean up UI that feels handmade"
+  default_prompt: "Use $ui-ux when you need to design, build, restyle, review or clean up UI or UX."

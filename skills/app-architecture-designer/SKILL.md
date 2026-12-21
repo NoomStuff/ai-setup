@@ -7,7 +7,7 @@ description: Design new app architecture, review existing apps, or refactor subs
 
 Make the codebase easier to understand, change and trust. Replace large parts when that solves a real problem. A busier file tree is not better architecture.
 
-This skill owns state, module boundaries, data contracts, persistence, reliability, performance and code quality. `ux-product-designer` owns behavior and wording, `ui-visual-designer` owns appearance. A full review can use all three. Internal cleanup keeps the agreed behavior.
+This skill owns state, module boundaries, data contracts, persistence, reliability, performance and code quality. `ui-ux-designer` owns behavior, wording, appearance, and the CSS and markup behind them. A full review can use both. Internal cleanup keeps the agreed behavior.
 
 ## Understand first
 
