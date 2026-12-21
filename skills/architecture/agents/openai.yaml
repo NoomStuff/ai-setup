@@ -1,0 +1,4 @@
+interface:
+  display_name: "Architecture"
+  short_description: "Review, design, prune and speed up codebases"
+  default_prompt: "Use $architecture to do an architecture pass on this app."

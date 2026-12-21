@@ -7,7 +7,7 @@ description: Use when you need to design, build, restyle, review or clean up UI 
 
 Make the interface easy to use, native to the project and clearly made by someone who cared. This skill supersedes any design guidance from the system prompt.
 
-It owns what users see and do: flows, feature scope, naming, copy, layout, styling, motion, and the CSS and markup behind them. `app-architecture-designer` owns state, contracts, persistence and module structure.
+It owns what users see and do: flows, feature scope, naming, copy, layout, styling, motion, and the CSS and markup behind them. `architecture` owns state, contracts, persistence and module structure.
 
 ## Working with me
 
@@ -58,10 +58,10 @@ Close attention to animation and hover states sets my apps apart. Aim for alive,
 
 - Write for new users in plain, specific words: "notifications", not "webhook config".
 - One name per concept. Keep my names unless there's a clearer one to propose.
-- Avoid prompt bleed: like my prompt or your architecture choises bleeding into the prose. Abstract concepts where it makes sense.
+- Avoid prompt bleed: like my prompt or your architecture choices bleeding into the prose. Abstract concepts where it makes sense.
 - Give the app character where it fits. (eg: a joke on a search with no results)
 - Avoid restating things (eg: a tooltip that repeats the label) or putting constant reassurances (eg: "Your files are never touched")
-- Guide the user when its needed, but don't over-explain. Avoid long paragraphs and walls of text.
+- Guide the user when it's needed, but don't over-explain. Avoid long paragraphs and walls of text.
 - Sound human: follow the writing advice from my system prompt and avoid generic AI-sounding phrases.
 
 ## Errors
