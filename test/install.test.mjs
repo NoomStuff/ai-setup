@@ -49,6 +49,17 @@ test('applying twice reports that nothing changed', () => {
   assert.match(again.stdout, /Already up to date/);
 });
 
+test('git hooks keep custom commands and stop changing once installed', async () => {
+  const hook = join(checkout, '.git', 'hooks', 'post-commit');
+  const original = await readFile(hook, 'utf8');
+  await writeFile(hook, original.replace('#!/bin/sh\n', '#!/bin/sh\necho custom\n\n\n\n'));
+  assert.equal(run('install').status, 0);
+  const settled = await readFile(hook, 'utf8');
+  assert.equal(settled, original.replace('#!/bin/sh\n', '#!/bin/sh\necho custom\n'));
+  assert.equal(run('install').status, 0);
+  assert.equal(await readFile(hook, 'utf8'), settled);
+});
+
 test('disabling and reordering chunks changes the installed file and verify catches stale copies', async () => {
   const sections = (await readdir(join(checkout, 'agents'))).map(file => file.replace(/^\d+-|\.md$/g, ''));
   assert.ok(sections.length >= 3);

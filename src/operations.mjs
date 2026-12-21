@@ -161,10 +161,11 @@ export async function configureHooks(config) {
   const invocation = `"${process.execPath.replaceAll('\\', '/')}" "${scriptPath.replaceAll('\\', '/')}" install --home "${home.replaceAll('\\', '/')}"`;
   for (const name of ['post-commit', 'post-merge', 'post-rewrite']) {
     const path = join(root, '.git', 'hooks', name);
-    let content = await readFile(path, 'utf8').catch(() => '#!/bin/sh\n');
-    content = content.replace(new RegExp(`\\n?${markerStart}[\\s\\S]*?${markerEnd}\\n?`, 'g'), '\n');
-    content += `\n${markerStart}\n${invocation}\n${markerEnd}\n`;
-    await writeFileAtomic(path, content, 0o755);
+    const current = await readFile(path, 'utf8').catch(() => '#!/bin/sh\n');
+    const custom = current.replace(new RegExp(`\\n?${markerStart}[\\s\\S]*?${markerEnd}\\n?`, 'g'), '\n').trimEnd();
+    const content = `${custom}\n\n${markerStart}\n${invocation}\n${markerEnd}\n`;
+    // Windows refuses to replace a hook while it runs, and these hooks run this code.
+    if (content !== current) await writeFileAtomic(path, content, 0o755);
   }
 }
 
