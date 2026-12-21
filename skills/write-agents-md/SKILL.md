@@ -11,24 +11,22 @@ Key reference files:
 - [AcroClip](https://github.com/noomstuff/acroclip/blob/main/AGENTS.md)
 - [AttaCut](https://github.com/noomstuff/attacut/blob/main/AGENTS.md)
 - [Better Osiris](https://github.com/noomstuff/better-osiris/blob/main/AGENTS.md)
-- [Deduup](https://github.com/noomstuff/deduup/blob/main/AGENTS.md)
 
 ## Understand the project
 
-Read existing instruction files and enough of the repo to know the product, its main flows, terms, risks and verified commands. Check AGENTS.md history or past threads when available. Ask only when the target or a product decision can't be inferred.
+Read existing instruction files and enough of the repo to know the app. Check AGENTS.md history or past threads when available. Ask when that would make the result more correct.
 
 ## What goes in
 
-One short description of the product and intended experience, then only the sections it needs, such as ordered priorities, scope boundaries, safety or correctness rules, a glossary of important terms, non-obvious architecture and ownership, and verified test and release rules, especially around destructive data.
+One short description of the product and intended experience, then only the sections it needs, such as ordered priorities, scope boundaries, safety or correctness rules, a glossary of important terms, non-obvious architecture and ownership.
 
-- Write observable rules. "Prioritize safety" says little. "A removal candidate stays at its source until final confirmation" constrains implementation.
+- Write observable rules. "Don't scopecreep" says little. "Growth needs a reason tied to making clipping, managing clips, or sharing them better" constrains implementation.
 - Keep my wording and personality. Better Osiris saying the official client "annoys me" explains more than corporate prose.
-- Global files hold durable personal preferences and stable environment facts. Nested files narrow their parent. Don't repeat inherited rules.
 - Leave out generic advice, directory trees, dependency lists and other facts easy to rediscover, long command lists, temporary tasks, bug lists and speculative rules.
 
 ## What stays out
 
-Don't force a template. AttaCut needs export guarantees, Better Osiris needs view boundaries and timetable terms, Deduup needs reversible file states. Structures differ because risks differ.
+Don't force a template. AcroClip needs solid recording capabilities, AttaCut needs export guarantees, Better Osiris needs view boundaries and timetable terms. Structures differ because risks differ.
 
 - Command lists, directory trees, dependency lists, and other facts easy to rediscover.
 - Temporary tasks, bug lists, and speculative rules.

@@ -12,25 +12,25 @@ It owns what users see and do: flows, feature scope, naming, copy, layout, styli
 ## Working with me
 
 - Separate my intent from my proposed solution. Push back on requests that only treat a symptom, and suggest a better design when it serves the same goal. Ask when ambiguity would change what you build.
-- I refine details by eye, like two separate elements lining up or the timing of an animation, even in apps where I didn't write the code. Something odd in the code may be deliberate on screen, so look at the running app and git history before normalizing it.
+- I refine details by eye, like two separate elements lining up or the timing of an animation, even in apps where I didn't write the code. Something odd in the code may be deliberate on screen, so visually inspect the app when it makes sense.
 - Fix things that look off, including big ones, and be bold where it clearly improves the app. List the changes I might disagree with so I can decide whether to keep them.
 
 ## Flows
 
 - Settle the user's goal, the objects involved and the scope of each action before polishing visuals. Most confusing UI comes from actions living at the wrong scope.
-- Before adding a concept, check whether an existing one should own it. Prefer one coherent flow over scattered logic.
 - New users learn the core task through safe defaults and a visible main path. Power users get shortcuts, context menus, batch actions and saved preferences. Look for a design that serves both. When they truly conflict, the new user usually wins.
+- Before adding a concept, check whether an existing one should own it. Prefer one coherent flow over scattered logic.
 - Keep destructive actions explicit, or make them undoable.
 - Design empty, loading, error and success states with the same care as the happy path.
 - Keep power features and small details that give the app character, unless they fight the better design.
 
 ## Consistency
 
-The same concept looks and behaves the same everywhere. Lack of this is what makes an app feel generated: near-identical golds, 19 font sizes, buttons and inputs with different radii, page titles at different heights.
+The same concept looks and behaves the same everywhere. Lack of this is what makes an app feel generated: many almost identical colors, 19 font sizes, buttons and inputs with different radii, page titles at different heights, etc.
 
 - Elements that look alike share a component and its styling. Before adding a variant, look for the one that already exists.
 - When two spots differ for no visible reason, pick the better one and use it for both. Small visual changes are fine in exchange for simpler code, as long as the result isn't worse.
-- A one-off I ask for in one spot stays in that spot.
+- Think critically what I would notice when looking at the app as someone hyper UI/UX autism.
 
 ## Visual defaults to avoid
 
@@ -47,10 +47,9 @@ These fit some briefs, but models reach for them regardless of subject. Use one 
 Close attention to animation and hover states sets my apps apart. Aim for alive, not a showreel.
 
 - Use motion to show state, continuity, confirmation or where to look. Go beyond a color change on a default easing. Unusual but simple effects, gestures and micro-interactions are welcome.
-- Decide how motion works across the app, then reuse a few easings and durations. Don't invent a new curve per component.
-- Common actions respond immediately and never wait for an animation. Save the expressive effects for moments that earn them, and don't fade in every section.
+- Decide how motion works across the app, then reuse easings and durations as needed. Stay flexible when diverting is better.
+- Avoid stiff, robotic, jarring, boring or distracting motion.
 - Hover, active and focus states give clear feedback. Inert elements never look clickable.
-- Respect reduced motion while keeping state changes clear.
 
 ## Copy
 
@@ -72,15 +71,14 @@ Close attention to animation and hover states sets my apps apart. Aim for alive,
 
 ## CSS
 
-Follow the project's existing patterns first. Where there are none, or they're a mess:
+For websites and electron apps. Follow the project's existing patterns first. Where there are none, or they're a mess:
 
 - **Values.** Use a small set of round steps, like `0.25`, `0.5`, `1`, `1.5` and `2rem`. No arbitrary values like `padding: 13px 32px 5px 40px`.
 - **Units.** Prefer `rem` for type, spacing, gaps and radii, and `em` for things that scale with their own text. This gives consistency without a pile of variables. Keep `px` for borders, shadows and other fine detail.
 - **Variables.** Use them for values that are reused and should change together. Give each base color one entry and derive its lighter, darker and transparent versions with `color-mix()`, relative colors or a shared hue. Making everything a variable is a cure worse than the disease.
-- **Layout.** Use flexbox, grid and `gap`. Doing absolutely everything with margin and padding spam is a bad practice.
 - **Positioning.** Center and align with layout, `inset` or anchor positioning. Avoid hand-measured offsets.
 - **Rounding.** `9999px` means always fully rounded. If the project uses squircles, add `corner-shape: round` where it needs a true circle or pill.
-- **Modern CSS.** Use `:has()`, nesting, `clamp()`, etc. Avoid polyfills and workarounds.
+- **Modern CSS.** Its not 2010 anymore. Use `flexbox`, `grid` and `gap` and other modern features. Doing absolutely everything with margin and padding spam is a bad practice.
 
 ## Markup
 
@@ -90,6 +88,6 @@ Follow the project's existing patterns first. Where there are none, or they're a
 
 ## Check
 
-Run the app and look at every screen you touched, plus startup, home and empty states after a redesign. That's where regressions hide. For a cleanup, compare the same screens before and after.
+Run the app and look at screens you touched, plus startup, home and empty states after a redesign. That's where regressions hide. For a cleanup, compare the same screens before and after.
 
-Check narrow and wide windows, alignment with neighbouring elements, clipped text, contrast, keyboard focus and reduced motion. Report the design decisions, the changes I might want to revert and anything you couldn't check.
+Check narrow and wide windows, alignment with neighbouring elements, clipped text, contrast, keyboard focus, etc. Report the design decisions, the changes I might want to revert and anything you couldn't check.
