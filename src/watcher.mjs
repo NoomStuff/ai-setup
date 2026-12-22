@@ -1,13 +1,13 @@
 import { open, readFile, rm, writeFile, mkdir } from 'node:fs/promises';
 import { openSync, closeSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
-import { dirname } from 'node:path';
-import { home, root, scriptPath, statePath } from './env.mjs';
+import { basename, dirname } from 'node:path';
+import { startService } from './autostart.mjs';
+import { home, root, scriptPath, statePath, watcherLogPath } from './env.mjs';
 
 // Raise this when the background loop itself changes, so running copies get replaced.
 const watcherVersion = 2;
 export const watcherPath = `${statePath}.watcher`;
-export const watcherLogPath = `${statePath}.watcher.log`;
 const stopPath = `${watcherPath}.stop`;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -29,6 +29,11 @@ export async function watcherState() {
       { windowsHide: true, encoding: 'utf8', timeout: 5000 });
     if (result.status !== 0) throw new Error('Could not check whether automatic updates are running.');
     return result.stdout.split('\n').some(line => line.split(',')[1] === `"${state.pid}"`) ? state : null;
+  }
+  // A shutdown leaves this file behind, and after a reboot its process ID can belong to another program.
+  if (process.platform === 'linux') {
+    const commandLine = await readFile(`/proc/${state.pid}/cmdline`, 'utf8').catch(() => '');
+    return commandLine.includes(basename(scriptPath)) ? state : null;
   }
   try { process.kill(state.pid, 0); }
   catch (error) {
@@ -102,7 +107,7 @@ export async function startWatcher() {
   let child;
   let failure;
   try {
-    if (!existing) child = spawnDetached('watch', ['ignore', log, log]);
+    if (!existing && !await startService()) child = spawnDetached('watch', ['ignore', log, log]);
     child?.on('error', error => { failure = error; });
     child?.unref();
   } finally { closeSync(log); }

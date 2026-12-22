@@ -7,6 +7,7 @@ import { exists, home, root, scriptPath, sourceSkills, statePath, timestamp } fr
 import { backup, ensureDir, removeEmptyParents, replace, replaceWithText, sameContent, sameText, writeFileAtomic } from './fsutil.mjs';
 import { harnesses, harnessWillInstall, targetPath } from './presets.mjs';
 import { composeInstructions, loadInstructionChunks } from './instructions.mjs';
+import { setAutostart } from './autostart.mjs';
 import { acquireWatcher, readyWatcher, releaseWatcher, waitForNextFetch } from './watcher.mjs';
 import { applyReport, printReport } from './reports.mjs';
 import { git, pullUpdates } from './updates.mjs';
@@ -160,46 +161,6 @@ export async function configureHooks(config) {
     // Windows refuses to replace a hook while it runs, and these hooks run this code.
     if (content !== current) await writeFileAtomic(path, content, 0o755);
   }
-}
-
-export function startupFiles() {
-  return {
-    windows: join(home, 'AppData', 'Roaming', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'AI Setup Watcher.cmd'),
-    macos: join(home, 'Library', 'LaunchAgents', 'dev.ai-setup.watcher.plist'),
-    linux: join(home, '.config', 'autostart', 'ai-setup-watcher.desktop')
-  };
-}
-
-export function xmlEscape(value) {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-}
-
-export async function setAutostart(enabled) {
-  const files = startupFiles();
-  for (const path of Object.values(files)) await rm(path, { force: true });
-  if (!enabled) return;
-
-  let path;
-  let content;
-  if (process.platform === 'win32') {
-    path = files.windows;
-    content = `@echo off\r\n"${process.execPath}" "${scriptPath}" background\r\n`;
-  } else if (process.platform === 'darwin') {
-    path = files.macos;
-    content = `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>Label</key><string>dev.ai-setup.watcher</string>
-<key>ProgramArguments</key><array><string>${xmlEscape(process.execPath)}</string><string>${xmlEscape(scriptPath)}</string><string>watch</string></array>
-<key>RunAtLoad</key><true/>
-</dict></plist>
-`;
-  } else {
-    path = files.linux;
-    const quote = value => `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
-    content = `[Desktop Entry]\nType=Application\nName=AI Setup\nExec=${quote(process.execPath)} ${quote(scriptPath)} watch\nTerminal=false\nX-GNOME-Autostart-enabled=true\n`;
-  }
-  await writeFileAtomic(path, content, 0o755);
 }
 
 // One round of automatic updates. Uncommitted edits to the sources are not applied on their own,

@@ -1,5 +1,5 @@
 import { savePreferences } from './config.mjs';
-import { setAutostart } from './operations.mjs';
+import { setAutostart } from './autostart.mjs';
 import { startWatcher, stopWatcher } from './watcher.mjs';
 
 export async function toggleAutoUpdate(config) {

@@ -19,6 +19,7 @@ export const command = args[0] ?? 'menu';
 const homeFlag = args.indexOf('--home');
 export const home = resolve(homeFlag >= 0 ? args[homeFlag + 1] : homedir());
 export const statePath = join(home, '.ai-setup-state', `${Buffer.from(root).toString('base64url')}.json`);
+export const watcherLogPath = `${statePath}.watcher.log`;
 
 export const exists = path => access(path, constants.F_OK).then(() => true, () => false);
 export const timestamp = () => new Date().toISOString().replace(/[:.]/g, '-');
