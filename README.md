@@ -23,7 +23,7 @@ The setup needs Bun or Node.js 18 or newer.
 
 ## Settings
 
-Startup and automatic fetching are off by default. Turn on `runOnStartup` to apply the setup when you sign in. Turn on `autoFetch` to also pull changes every 15 minutes. The watcher accepts fast-forward updates only. It will not pull over local changes or merge divergent branches.
+Startup and automatic fetching are off by default. Turn on `runOnStartup` to apply the setup when you sign in. Turn on `autoFetch` to also pull changes every 15 minutes. "Apply setup" in the menu also pulls first, and tells you when it could not. Both accept fast-forward updates only. They never overwrite local changes or merge divergent branches. The watcher waits until you commit, while "Apply setup" pulls around uncommitted edits to other files.
 
 Git hooks reapply the setup after you commit, pull or rebase in this repository. The watcher also reapplies on each check when installed files no longer match a clean checkout, so local commits and config changes land even without a pull.
 
@@ -42,6 +42,7 @@ The menu supports Agent Skills, OpenAI Codex, Claude Code, Gemini CLI, GitHub Co
 The menu covers normal use. These commands are available for scripts:
 
 ```sh
+./setup update
 ./setup install
 ./setup verify
 ./setup list

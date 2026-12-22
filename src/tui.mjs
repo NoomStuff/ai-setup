@@ -2,7 +2,8 @@ import { stdin as input, stdout as output } from 'node:process';
 import { harnessIsInstalled, presets } from './presets.mjs';
 import { savePreferences, updatePreferences } from './config.mjs';
 import { toggleAutoFetch } from './preferences.mjs';
-import { applyStatus, checkInstalled, install, setAutostart, sourceSkillNames } from './operations.mjs';
+import { applyStatus, checkInstalled, setAutostart, sourceSkillNames, update } from './operations.mjs';
+import { checkUpdates } from './updates.mjs';
 import { applyReport, verifyReport } from './reports.mjs';
 import { arrangeInstructions, instructionInfoFor, loadInstructionChunks, movedOrder, toggledDisabled } from './instructions.mjs';
 import { bold, checkbox, dim, green, harnessStatus, harnessStatusLabel, harnessStatusWidth, inverse, menuItems, red, skillInfoFor, sym, yellow } from './ui.mjs';
@@ -104,8 +105,13 @@ export async function menuTui(config) {
 
   const isAvailable = id => presets[id].always === true || detected.get(id) === true;
   const updatingCount = () => config.enabledHarnesses.filter(isAvailable).length;
+  let updates;
   async function refreshStatus() {
-    state.status = await applyStatus(config);
+    state.status = await applyStatus(config, updates);
+  }
+  async function refreshUpdates() {
+    updates = await checkUpdates();
+    await refreshStatus();
   }
 
   function moveMain(direction) {
@@ -354,9 +360,9 @@ export async function menuTui(config) {
       state.spin = 0;
       render();
       try {
-        const summary = await install(config, { quiet: true });
+        const summary = await update(config, { quiet: true });
         await refreshDetected();
-        await refreshStatus();
+        await refreshUpdates();
         showReport(applyReport(summary, cols() - 2));
       } catch (error) {
         showResult('Apply failed', '', String(error.message).split('\n'), { tone: 'bad' });
@@ -509,8 +515,10 @@ export async function menuTui(config) {
     try { render(); } catch { /* terminal closing, ignore */ }
   };
   output.on('resize', onResize);
+  let closed = false;
   try {
     render();
+    refreshUpdates().then(() => { if (!closed) render(); }).catch(() => { /* the status line keeps its last text */ });
     for await (const chunk of input) {
       buffer.buf += chunk.toString('utf8');
       let key;
@@ -537,6 +545,7 @@ export async function menuTui(config) {
     // Show the failure in the status bar when possible, then restore the terminal.
     try { showError(error); render(); } catch { /* terminal closing */ }
   } finally {
+    closed = true;
     clearInterval(spinnerTimer);
     clearTimeout(toastTimer);
     output.removeListener('resize', onResize);

@@ -19,6 +19,16 @@ function wrapNames(names, room) {
   return lines;
 }
 
+function wrapWords(text, room) {
+  const lines = [''];
+  for (const word of text.split(' ')) {
+    const next = `${lines.at(-1)} ${word}`.trim();
+    if (next.length > room) lines.push(word);
+    else lines[lines.length - 1] = next;
+  }
+  return lines;
+}
+
 function pathLines(paths) {
   const shown = paths.slice(0, MAX_PATHS).map(path => `    ${relativeHome(path)}`);
   if (paths.length > MAX_PATHS) shown.push(`    and ${paths.length - MAX_PATHS} more`);
@@ -41,10 +51,17 @@ const changedCount = result => (result.instructions && result.instructions.chang
   + (result.skills ? result.skills.added.length + result.skills.updated.length : 0);
 
 export function applyReport(summary, width = 78) {
-  const { results, skippedHarnesses, removed, backupRoot, backupExists } = summary;
+  const { results, skippedHarnesses, removed, backupRoot, backupExists, pull = { commits: [], problem: '' } } = summary;
   const touched = results.filter(result => changedCount(result) > 0);
   const untouched = results.filter(result => changedCount(result) === 0);
   const lines = [];
+  if (pull.problem) lines.push(...wrapWords(pull.problem, width).map(yellow), '');
+  if (pull.commits.length) {
+    lines.push(`${green(sym.check)} ${bold(`Pulled ${plural(pull.commits.length, 'commit')}`)}`);
+    lines.push(...pull.commits.slice(0, MAX_PATHS).map(subject => `    ${dim(fit(subject, width - 4))}`));
+    if (pull.commits.length > MAX_PATHS) lines.push(dim(`    and ${pull.commits.length - MAX_PATHS} more`));
+    lines.push('');
+  }
   for (const result of touched) {
     lines.push(`${green(sym.check)} ${bold(result.harness.name)}`);
     if (result.instructions) {
@@ -58,7 +75,7 @@ export function applyReport(summary, width = 78) {
     }
   }
   if (untouched.length) {
-    if (lines.length) lines.push('');
+    if (touched.length) lines.push('');
     const heading = removed.length ? 'with nothing new to install' : 'already up to date';
     lines.push(`${dim(sym.dot)} ${bold(`${plural(untouched.length, 'app')} ${heading}`)}`);
     for (const line of wrapNames(untouched.map(result => result.harness.name), width - 2)) lines.push(`  ${dim(line)}`);
@@ -73,15 +90,19 @@ export function applyReport(summary, width = 78) {
   }
   if (backupExists) lines.push('', `${dim('Backups')}  ${fit(relativeHome(backupRoot), width - 9)}`, dim('Replaced and removed files were copied there first.'));
 
-  if (!touched.length && !removed.length) {
+  if (!touched.length && !removed.length && pull.problem) {
+    return { ok: false, title: 'Not updated', subtitle: 'The apps match this copy, but it may be behind', lines };
+  }
+  if (!touched.length && !removed.length && !pull.commits.length) {
     return { title: 'Already up to date', subtitle: 'Nothing needed changing', lines };
   }
   const subtitle = [
+    pull.commits.length ? `${plural(pull.commits.length, 'commit')} pulled` : '',
     touched.length ? `${plural(touched.length, 'app')} updated` : '',
     removed.length ? `${removed.length} removed` : '',
     touched.length && untouched.length ? `${untouched.length} unchanged` : ''
   ].filter(Boolean).join(` ${sym.dot} `);
-  return { title: 'Applied', subtitle, lines };
+  return { ok: !pull.problem, title: pull.problem ? 'Applied without updating' : 'Applied', subtitle, lines };
 }
 
 export function verifyReport(report, width = 78) {

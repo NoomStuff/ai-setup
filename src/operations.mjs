@@ -9,6 +9,7 @@ import { loadConfig } from './config.mjs';
 import { composeInstructions, loadInstructionChunks } from './instructions.mjs';
 import { acquireWatcher, readyWatcher, releaseWatcher, waitForNextFetch } from './watcher.mjs';
 import { applyReport, printReport, verifyReport } from './reports.mjs';
+import { pullUpdates } from './updates.mjs';
 
 export async function sourceSkillNames() {
   const entries = await readdir(sourceSkills, { withFileTypes: true });
@@ -90,6 +91,13 @@ export async function install(config, { quiet = false } = {}) {
   return summary;
 }
 
+export async function update(config, { quiet = false } = {}) {
+  const pull = await pullUpdates();
+  const summary = { ...await install(config, { quiet: true }), pull };
+  if (!quiet) printReport(applyReport(summary));
+  return summary;
+}
+
 // Compares every installed target with what an apply would write. State is 'ok', 'missing' or 'outdated'.
 export async function checkInstalled(config) {
   const { skillNames, instructions, activeHarnesses, skippedHarnesses, managedPaths } = await installPlan(config);
@@ -127,14 +135,17 @@ export async function lastAppliedAt() {
   return info ? info.mtime : null;
 }
 
-// pending is true when saved choices or the repository differ from what is installed.
-export async function applyStatus(config) {
+// pending is true when saved choices, the repository or its remote differ from what is installed.
+// Leave updates out while the remote has not been checked yet.
+export async function applyStatus(config, updates) {
   const [at, applied] = await Promise.all([lastAppliedAt().catch(() => null), isApplied(config).catch(() => null)]);
   if (!at) return { text: 'Not applied yet. Choose Apply setup.', pending: true };
   const ago = formatAgo(at);
   if (applied === false) return { text: `Changes not applied yet. Choose Apply setup. Last applied ${ago}.`, pending: true };
-  if (applied === true) return { text: `Up to date. Applied ${ago}.`, pending: false };
-  return { text: `Last applied ${ago}.`, pending: false };
+  if (updates?.behind) return { text: `${updates.behind} new ${updates.behind === 1 ? 'commit' : 'commits'} to pull. Choose Apply setup. Last applied ${ago}.`, pending: true };
+  if (updates?.problem) return { text: `Applied ${ago}. ${updates.problem}`, pending: true };
+  if (applied === true && updates) return { text: `Up to date. Applied ${ago}.`, pending: false };
+  return { text: `Applied ${ago}.${updates ? '' : ' Checking for updates.'}`, pending: false };
 }
 
 export function formatAgo(date, now = new Date()) {
@@ -221,27 +232,15 @@ export async function watch(config) {
     while (true) {
       try {
         if (git('status', '--porcelain')) throw new Error('Repository has local changes. Skipping pull.');
-        git('fetch', '--quiet');
-        const branch = git('branch', '--show-current');
-        if (!branch) throw new Error('Repository is in detached HEAD state. Skipping pull.');
-        const upstream = git('rev-parse', '--abbrev-ref', `${branch}@{upstream}`);
-        const local = git('rev-parse', 'HEAD');
-        const remote = git('rev-parse', upstream);
-        let pulled = false;
-        if (local !== remote && git('merge-base', local, remote) === local) {
-          git('merge', '--ff-only', remote);
-          pulled = true;
-        }
+        const pull = await pullUpdates();
+        const pulled = pull.commits.length > 0;
         // Local commits, branch switches and config edits never pull anything, so compare targets too.
         const current = await loadConfig();
         if (pulled || !await isApplied(current)) {
           await install(current, { quiet: true });
-          const applied = pulled ? `Pulled and applied ${remote.slice(0, 8)}` : `Applied ${git('rev-parse', '--short=8', 'HEAD')}`;
-          console.log(`[${new Date().toLocaleString()}] ${applied}.`);
+          console.log(`[${new Date().toLocaleString()}] ${pulled ? 'Pulled and applied' : 'Applied'} ${git('rev-parse', '--short=8', 'HEAD')}.`);
         }
-        if (!pulled && local !== remote && git('merge-base', local, remote) !== remote) {
-          throw new Error('Local and remote branches diverged. Refusing to merge.');
-        }
+        if (pull.problem) throw new Error(pull.problem);
       } catch (error) { console.error(`[${new Date().toLocaleString()}] ${error.message}`); }
       if (!await waitForNextFetch(interval)) break;
     }

@@ -2,7 +2,7 @@
 import { stdin as input, stdout as output } from 'node:process';
 import { args, command } from './env.mjs';
 import { loadConfig } from './config.mjs';
-import { install, setAutostart, sourceSkillNames, verify, watch } from './operations.mjs';
+import { install, setAutostart, sourceSkillNames, update, verify, watch } from './operations.mjs';
 import { arrangeInstructions, composeInstructions, instructionInfoFor, loadInstructionChunks } from './instructions.mjs';
 import { harnessIsInstalled, presets } from './presets.mjs';
 import { menuPrompt } from './prompt.mjs';
@@ -27,6 +27,7 @@ try {
   const config = await loadConfig();
   if (command === 'menu') await menu(config);
   else if (command === 'install') await install(config);
+  else if (command === 'update') await update(config);
   else if (command === 'verify') await verify(config);
   else if (command === 'watch') await watch(config);
   else if (command === 'background') {

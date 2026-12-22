@@ -3,7 +3,8 @@ import { stdin as input, stdout as output } from 'node:process';
 import { harnesses, harnessIsInstalled, harnessWillInstall, presets } from './presets.mjs';
 import { savePreferences, updatePreferences } from './config.mjs';
 import { toggleAutoFetch } from './preferences.mjs';
-import { applyStatus, checkInstalled, install, setAutostart, sourceSkillNames } from './operations.mjs';
+import { applyStatus, checkInstalled, setAutostart, sourceSkillNames, update } from './operations.mjs';
+import { checkUpdates } from './updates.mjs';
 import { printReport, verifyReport } from './reports.mjs';
 import { arrangeInstructions, instructionInfoFor, loadInstructionChunks, movedOrder, toggledDisabled } from './instructions.mjs';
 import { ask, menuItems, printHarnessOptions, printHeader, printInstructionOptions, printOptions, printSkillOptions, skillInfoFor, sym } from './ui.mjs';
@@ -129,7 +130,7 @@ export async function menuPrompt(config) {
         const updating = (await Promise.all(list.map(harnessWillInstall))).filter(Boolean).length;
         const allSkills = await sourceSkillNames().catch(() => []);
         const chunks = await loadInstructionChunks().catch(() => []);
-        printHeader('AI setup', (await applyStatus(config)).text);
+        printHeader('AI setup', (await applyStatus(config, await checkUpdates())).text);
         const items = menuItems(config, { skills: skillInfoFor(config, allSkills), instructions: instructionInfoFor(config, chunks), updating });
         printOptions(items);
         const rawChoice = await ask(prompt, 'Choose an option: ');
@@ -142,7 +143,7 @@ export async function menuPrompt(config) {
           continue;
         }
         if (item.action === 'exit') return;
-        else if (item.action === 'update') await install(config);
+        else if (item.action === 'update') await update(config);
         else if (item.action === 'verify') {
           const check = await checkInstalled(config);
           printReport(verifyReport(check));

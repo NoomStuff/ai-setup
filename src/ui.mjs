@@ -63,7 +63,7 @@ export function printOptions(items) {
 
 export function menuItems(config, { skills, instructions, updating = 0 }) {
   return [
-    { key: 1, label: 'Apply setup', detail: 'Copy your choices to the apps', hint: 'Installs your choices into every enabled app. Replaced files are backed up.', action: 'update' },
+    { key: 1, label: 'Apply setup', detail: 'Pull updates and copy them to the apps', hint: 'Pulls new commits, then installs your choices into every enabled app. Replaced files are backed up.', action: 'update' },
     { key: 2, label: 'Verify setup', detail: 'Check the installed files', hint: 'Compares the installed files with your choices. Changes nothing.', action: 'verify' },
     { sep: true },
     { key: 3, label: 'Choose apps', detail: `${updating} ${updating === 1 ? 'app' : 'apps'} will be updated`, hint: 'Pick which coding apps get the setup. Apps that are not installed are skipped.', action: 'harnesses' },
