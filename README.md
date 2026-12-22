@@ -1,53 +1,84 @@
 # AI setup
 
-One setup screen installs the instructions and skills in this repository across the coding agents you use.
+My instructions and skills for coding agents, plus a small tool that installs them into every agent on a machine and keeps them up to date from this repo.
 
-## Open the setup
+I edit a skill once and push. Within 15 minutes Claude Code, Codex and the rest have it on all my machines.
 
-On Windows, double-click `setup.cmd`.
+## Install
 
-On macOS or Linux, open a terminal in this directory once and run:
-
-```sh
-chmod +x setup
-./setup
-```
-
-No tui alternative:
+You need git and either Bun or Node.js 18+.
 
 ```sh
-./setup menu --no-tui
+git clone https://github.com/NoomStuff/ai-setup.git
+cd ai-setup
+sh setup
 ```
 
-The setup needs Bun or Node.js 18 or newer.
+On Windows, open `setup.cmd` instead of running `sh setup`.
 
-## Settings
+In the menu, check **Choose apps**, then run **Apply setup**. Turn on **Automatic updates** if this machine should follow the repo from now on.
 
-Startup and automatic fetching are off by default. Turn on `runOnStartup` to apply the setup when you sign in. Turn on `autoFetch` to also pull changes every 15 minutes. "Apply setup" in the menu also pulls first, and tells you when it could not. Both accept fast-forward updates only. They never overwrite local changes or merge divergent branches. The watcher waits until you commit, while "Apply setup" pulls around uncommitted edits to other files.
+> [!WARNING]
+> Applying replaces your global `CLAUDE.md`, `AGENTS.md` and similar files, and any skill that shares a name with one in `skills/`. The old versions go to `~/.ai-setup-backup/`. Other skills are left alone.
 
-Git hooks reapply the setup after you commit, pull or rebase in this repository. The watcher also reapplies on each check when installed files no longer match a clean checkout, so local commits and config changes land even without a pull.
+The instructions in `agents/` are about me and my hardware. Fork the repo and replace them if you want to use this yourself.
 
-## Instructions
+## Make changes
 
-Each `.md` file in `agents/` is one section of the instructions. Setup joins the enabled sections, in order, into one file and writes it to every harness that reads instructions. Choose "Arrange instructions" in the menu to turn sections off or move them (Shift+Up/Down or J/K in the full screen menu). Your choice is stored in `config.json`, so it stays on your machine.
+| To change | Edit |
+| --- | --- |
+| A skill | `skills/<name>/SKILL.md` |
+| The instructions | The files in `agents/`, merged into one in number order |
+| What this machine gets | The menu, which saves to `config.json` and is never committed |
 
-The default order comes from the file names, so `10-personality.md` comes before `20-writing-patterns.md`. To add a section, add a file. A section you have not placed yet goes after the ones you have. `./setup compose` prints the merged result.
+Add a skill by adding a folder with a `SKILL.md`. Add an instruction section by adding a file like `60-topic.md`. If you delete either one, it also disappears from your agents.
+
+Committing applies the change on the machine you're on. Pushing sends it to every machine with automatic updates on.
+
+Edit the files here, not the installed copies. The next apply overwrites those.
 
 ## Supported apps
 
-The menu supports Agent Skills, OpenAI Codex, Claude Code, Gemini CLI, GitHub Copilot CLI, Cursor, Windsurf, Cline, Roo Code, OpenCode, Google Antigravity, Kiro, Amp, Goose, and ZCode. An app that is not installed on this machine shows as off and is skipped. It switches on by itself once its install folder appears.
+| App | Instructions | Skills |
+| --- | --- | --- |
+| Claude Code | `~/.claude/CLAUDE.md` | `~/.claude/skills` |
+| OpenAI Codex | `~/.codex/AGENTS.md` | Shared |
+| GitHub Copilot CLI | `~/.copilot/copilot-instructions.md` | `~/.copilot/skills` |
+| OpenCode | `~/.config/opencode/AGENTS.md` | `~/.config/opencode/skills` |
+| Pi | `~/.pi/agent/AGENTS.md` | Shared |
+| Grok Build | `~/.grok/AGENTS.md` | Shared |
+| Google Antigravity | `~/.gemini/GEMINI.md` | Shared |
+| Cline | `~/.cline/rules/ai-setup.md` | `~/.cline/skills` |
+| ZCode | `~/.zcode/AGENTS.md` | `~/.zcode/skills` |
 
-## Direct commands
+"Shared" is `~/.agents/skills`, which many other agents read too. It's **Shared skills folder** in the menu, and turning it off removes the skills from every app marked Shared.
 
-The menu covers normal use. These commands are available for scripts:
+Apps you install later are picked up on the next apply. Grok Build's editor, formerly Cursor, keeps its rules in its own settings, so paste the output of `sh setup compose` there yourself.
 
-```sh
-./setup update
-./setup install
-./setup verify
-./setup list
-./setup compose
-./setup watch
-```
+To support another app, add a line to `src/presets.mjs`.
 
-On Windows, replace `./setup` with `setup.cmd`.
+## When something doesn't update
+
+The line at the top of the menu says what's wrong. The usual causes:
+
+- **You edited a file that the update also changes.** Commit or discard your edit. Edits to other files don't block anything.
+- **This machine and GitHub both have new commits.** Merge or rebase with git.
+- **The change was never pushed** from the machine you made it on.
+
+The background log is the `.watcher.log` file in `~/.ai-setup-state/`.
+
+## Uninstall
+
+Turn off **Automatic updates**, turn off every app under **Choose apps**, then run **Apply setup**. That removes everything it installed. Your original files are in `~/.ai-setup-backup/`, usually in the oldest folder.
+
+## Commands
+
+Run these as `sh setup <command>`, or `setup.cmd <command>` on Windows.
+
+| Command | What it does |
+| --- | --- |
+| `update` | Pulls and applies, same as **Apply setup** |
+| `install` | Applies without pulling |
+| `list` | Shows which apps, skills and sections are on |
+| `compose` | Prints the merged instructions |
+| `menu --no-tui` | Opens a plain text menu for terminals that can't show the full one |

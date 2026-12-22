@@ -17,9 +17,10 @@ function git(cwd, ...args) {
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 }
-const update = () => spawnSync(process.execPath, [join(checkout, 'src', 'setup.mjs'), 'update', '--home', home], {
+const run = command => spawnSync(process.execPath, [join(checkout, 'src', 'setup.mjs'), command, '--home', home], {
   cwd: checkout, encoding: 'utf8', timeout: 60_000
 });
+const update = () => run('update');
 const skill = (base, name) => join(base, 'skills', name, 'SKILL.md');
 const installedSkill = name => readFile(join(home, '.claude', 'skills', name, 'SKILL.md'), 'utf8');
 async function publish(name, text) {
@@ -46,7 +47,7 @@ before(async () => {
   git(author, 'push', '-qu', 'origin', 'main');
   git(sandbox, 'clone', '-q', '-c', 'core.autocrlf=false', 'remote.git', 'checkout');
   await writeFile(join(checkout, 'config.json'), JSON.stringify({
-    enabledHarnesses: ['claude'], disabledSkills: [], instructionOrder: [], disabledInstructions: [], runOnStartup: false, autoFetch: false
+    disabledApps: ['agents'], disabledSkills: [], instructionOrder: [], disabledInstructions: [], autoUpdate: false
   }));
   assert.equal(update().status, 0);
 });
@@ -58,8 +59,32 @@ test('update pulls new commits and installs them', async () => {
   const result = update();
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Pulled 1 commit\n\s+Newer pr skill/);
-  assert.doesNotMatch(result.stdout, /Already up to date/);
+  assert.match(result.stdout, /Claude Code\n.*\n\s+skills\s+updated pr/);
   assert.match(await installedSkill('pr'), /Newer pr skill/);
+});
+
+test('an automatic round pulls and applies, then stays quiet', async () => {
+  await publish('pr', 'Pushed from elsewhere');
+  assert.match(run('sync').stdout, /Pulled 1 commit and applied/);
+  assert.match(await installedSkill('pr'), /Pushed from elsewhere/);
+  const quiet = run('sync');
+  assert.equal(quiet.stdout + quiet.stderr, '');
+});
+
+test('an automatic round repairs installed files', async () => {
+  await rm(join(home, '.claude', 'skills', 'pr'), { recursive: true });
+  assert.match(run('sync').stdout, /Applied/);
+  assert.match(await installedSkill('pr'), /Pushed from elsewhere/);
+});
+
+test('an automatic round leaves uncommitted edits alone but still pulls', async () => {
+  await appendFile(skill(checkout, 'preview'), 'Half finished\n');
+  assert.equal(run('sync').stdout, '');
+  assert.doesNotMatch(await installedSkill('preview'), /Half finished/);
+  await publish('pr', 'Pushed during an edit');
+  assert.match(run('sync').stdout, /Pulled 1 commit/);
+  assert.match(await installedSkill('pr'), /Pushed during an edit/);
+  git(checkout, 'checkout', '--', 'skills/preview');
 });
 
 test('uncommitted edits to other files survive a pull', async () => {

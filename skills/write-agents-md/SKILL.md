@@ -22,7 +22,6 @@ One short description of the product and intended experience, then only the sect
 
 - Write observable rules. "Don't scopecreep" says little. "Growth needs a reason tied to making clipping, managing clips, or sharing them better" constrains implementation.
 - Keep my wording and personality. Better Osiris saying the official client "annoys me" explains more than corporate prose.
-- Leave out generic advice, directory trees, dependency lists and other facts easy to rediscover, long command lists, temporary tasks, bug lists and speculative rules.
 
 ## What stays out
 

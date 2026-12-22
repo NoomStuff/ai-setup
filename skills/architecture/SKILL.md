@@ -20,7 +20,7 @@ This skill owns state, module boundaries, data, stability, performance and tests
 
 Go through the whole app and leave no stone unturned:
 
-- Get rid of bugs, slowdowns, tech debt, code smells, and dead, duplicate or overtly defensive code.
+- Get rid of bugs, slowdowns, tech debt, code smells, and dead, duplicate or overly defensive code.
 - Merge what's similar, split what's tangled, and rewrite what's holding the app back.
 - Cut tests that don't earn their place.
 - Make the app load faster, respond instantly and use fewer resources.

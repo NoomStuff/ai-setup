@@ -16,8 +16,8 @@ const run = (...args) => spawnSync(process.execPath, [join(checkout, 'src', 'set
 });
 const installed = () => join(home, '.claude', 'CLAUDE.md');
 const saveConfig = async overrides => writeFile(join(checkout, 'config.json'), JSON.stringify({
-  enabledHarnesses: ['claude'], disabledSkills: [], instructionOrder: [], disabledInstructions: [],
-  runOnStartup: false, autoFetch: false, ...overrides
+  disabledApps: ['agents'], disabledSkills: [], instructionOrder: [], disabledInstructions: [],
+  autoUpdate: false, ...overrides
 }));
 
 before(async () => {
@@ -30,7 +30,7 @@ before(async () => {
 
 after(async () => { await rm(sandbox, { recursive: true, force: true }); });
 
-test('install writes the merged instructions and verify passes', async () => {
+test('install writes the merged instructions', async () => {
   await saveConfig({});
   const merged = run('compose');
   assert.equal(merged.status, 0, merged.stderr);
@@ -38,9 +38,6 @@ test('install writes the merged instructions and verify passes', async () => {
   assert.equal(result.status, 0, result.stderr);
   assert.equal(await readFile(installed(), 'utf8'), merged.stdout);
   assert.match(result.stdout, /Applied/);
-  const verified = run('verify');
-  assert.equal(verified.status, 0);
-  assert.match(verified.stdout, /All apps match/);
 });
 
 test('applying twice reports that nothing changed', () => {
@@ -60,22 +57,15 @@ test('git hooks keep custom commands and stop changing once installed', async ()
   assert.equal(await readFile(hook, 'utf8'), settled);
 });
 
-test('disabling and reordering chunks changes the installed file and verify catches stale copies', async () => {
+test('disabling and reordering chunks changes the installed file', async () => {
   const sections = (await readdir(join(checkout, 'agents'))).map(file => file.replace(/^\d+-|\.md$/g, ''));
   assert.ok(sections.length >= 3);
   const [first, second] = sections;
   await saveConfig({ instructionOrder: [second, first], disabledInstructions: [sections.at(-1)] });
-  const stale = run('verify');
-  assert.notEqual(stale.status, 0);
-  assert.match(stale.stdout, /Out of date/);
-  assert.match(stale.stdout, /instructions\s+differs from your choices/);
   assert.equal(run('install').status, 0);
   const text = await readFile(installed(), 'utf8');
   assert.ok(text.indexOf(`# `) >= 0);
   assert.equal(text, run('compose').stdout);
-  assert.equal(run('verify').status, 0);
-  await writeFile(installed(), 'tampered\n');
-  assert.notEqual(run('verify').status, 0);
 });
 
 test('a previous copy is backed up before it is replaced', async () => {
@@ -94,13 +84,12 @@ test('with every chunk disabled the installed file is removed', async () => {
   const result = run('install');
   assert.equal(result.status, 0);
   await assert.rejects(readFile(installed(), 'utf8'), { code: 'ENOENT' });
-  assert.match(result.stdout, /removed because they are turned off/);
-  assert.equal(run('verify').status, 0);
+  assert.match(result.stdout, /removed, no longer part of your setup/);
 });
 
 test('an invalid config.json names the file in the error', async () => {
   await writeFile(join(checkout, 'config.json'), '{ nope');
-  const result = run('verify');
+  const result = run('install');
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /config\.json is not valid JSON/);
 });

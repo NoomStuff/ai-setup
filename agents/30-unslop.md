@@ -26,5 +26,5 @@ Apply these when talking to me and when writing anything users will read. They o
 - "Not just X, but Y." State the point directly.
 - Groups of three by habit. Use the natural number.
 - Superficial "-ing" phrases like "ensuring consistency". Cut them or say how.
-- A sentence repeating the label." Write prose. A bold lead-in ending in a period is fine when what follows adds detail.
+- "**Label:** a sentence repeating the label." Write prose. A bold lead-in ending in a period is fine when what follows adds detail.
 - Decorative emojis and curly quotes.

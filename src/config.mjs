@@ -1,20 +1,28 @@
 import { readFile } from 'node:fs/promises';
 import { configPath, defaultConfigPath, exists } from './env.mjs';
 import { writeFileAtomic } from './fsutil.mjs';
-import { presets } from './presets.mjs';
 
 const stringLists = {
-  enabledHarnesses: 'a list of harness IDs',
+  disabledApps: 'a list of app IDs',
   disabledSkills: 'a list of skill names',
   instructionOrder: 'a list of instruction names',
   disabledInstructions: 'a list of instruction names'
 };
-const flags = ['runOnStartup', 'autoFetch'];
+const flags = ['autoUpdate'];
 const preferenceKeys = [...Object.keys(stringLists), ...flags];
 
-export function normalizeConfig(base, local) {
-  const config = { ...base, ...local };
-  config.enabledHarnesses ??= Object.keys(presets);
+// Older copies saved which apps were on, so apps added later stayed off. Keep only what was turned off.
+const appsBefore = { agents: 'agents', claude: 'claude', codex: 'codex', copilot: 'copilot', opencode: 'opencode', cursor: 'grok', antigravity: 'antigravity', cline: 'cline', zcode: 'zcode' };
+const turnedOff = enabled => Object.keys(appsBefore).filter(id => !enabled.includes(id)).map(id => appsBefore[id]);
+
+// runOnStartup and autoFetch are the two settings autoUpdate replaced. Machines that had either one on keep updating.
+export function normalizeConfig(base, { runOnStartup, autoFetch, enabledHarnesses, ...local }) {
+  const config = {
+    ...base,
+    ...(runOnStartup || autoFetch ? { autoUpdate: true } : {}),
+    ...(Array.isArray(enabledHarnesses) ? { disabledApps: turnedOff(enabledHarnesses) } : {}),
+    ...local
+  };
   for (const key of Object.keys(stringLists)) {
     config[key] ??= [];
     if (!Array.isArray(config[key]) || config[key].some(item => typeof item !== 'string')) {

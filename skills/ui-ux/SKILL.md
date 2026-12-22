@@ -30,7 +30,7 @@ The same concept looks and behaves the same everywhere. Lack of this is what mak
 
 - Elements that look alike share a component and its styling. Before adding a variant, look for the one that already exists.
 - When two spots differ for no visible reason, pick the better one and use it for both. Small visual changes are fine in exchange for simpler code, as long as the result isn't worse.
-- Think critically what I would notice when looking at the app as someone hyper UI/UX autism.
+- Think critically what I would notice when looking at the app as someone with hyper UI/UX autism.
 
 ## Visual defaults to avoid
 
@@ -78,7 +78,7 @@ For websites and electron apps. Follow the project's existing patterns first. Wh
 - **Variables.** Use them for values that are reused and should change together. Give each base color one entry and derive its lighter, darker and transparent versions with `color-mix()`, relative colors or a shared hue. Making everything a variable is a cure worse than the disease.
 - **Positioning.** Center and align with layout, `inset` or anchor positioning. Avoid hand-measured offsets.
 - **Rounding.** `9999px` means always fully rounded. If the project uses squircles, add `corner-shape: round` where it needs a true circle or pill.
-- **Modern CSS.** Its not 2010 anymore. Use `flexbox`, `grid` and `gap` and other modern features. Doing absolutely everything with margin and padding spam is a bad practice.
+- **Modern CSS.** It's not 2010 anymore. Use `flexbox`, `grid` and `gap` and other modern features. Doing absolutely everything with margin and padding spam is a bad practice.
 
 ## Markup
 

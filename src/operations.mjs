@@ -1,15 +1,15 @@
 import { access, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import { exists, home, root, scriptPath, sourceSkills, statePath, timestamp } from './env.mjs';
 import { backup, ensureDir, removeEmptyParents, replace, replaceWithText, sameContent, sameText, writeFileAtomic } from './fsutil.mjs';
 import { harnesses, harnessWillInstall, targetPath } from './presets.mjs';
-import { loadConfig } from './config.mjs';
 import { composeInstructions, loadInstructionChunks } from './instructions.mjs';
 import { acquireWatcher, readyWatcher, releaseWatcher, waitForNextFetch } from './watcher.mjs';
-import { applyReport, printReport, verifyReport } from './reports.mjs';
-import { pullUpdates } from './updates.mjs';
+import { applyReport, printReport } from './reports.mjs';
+import { git, pullUpdates } from './updates.mjs';
 
 export async function sourceSkillNames() {
   const entries = await readdir(sourceSkills, { withFileTypes: true });
@@ -44,8 +44,17 @@ async function installPlan(config) {
 
 // True when everything installed matches the choices and nothing turned off is still installed.
 export async function isApplied(config) {
-  if (!await readState()) return false;
-  return (await checkInstalled(config)).ok;
+  const state = await readState();
+  if (!state) return false;
+  const { skillNames, instructions, activeHarnesses, managedPaths } = await installPlan(config);
+  for (const path of state.managedPaths) if (!managedPaths.includes(path) && await exists(path)) return false;
+  for (const harness of activeHarnesses) {
+    if (harness.instructions && instructions && !await sameText(instructions, targetPath(harness.instructions))) return false;
+    if (harness.skills) for (const skill of skillNames) {
+      if (!await sameContent(join(sourceSkills, skill), join(targetPath(harness.skills), skill))) return false;
+    }
+  }
+  return true;
 }
 
 export async function install(config, { quiet = false } = {}) {
@@ -85,49 +94,27 @@ export async function install(config, { quiet = false } = {}) {
   }
   await writeFileAtomic(statePath, JSON.stringify({ version: 1, repository: root, managedPaths }, null, 2) + '\n');
   await configureHooks(config);
-  await setAutostart(config.runOnStartup, config.autoFetch);
+  await setAutostart(config.autoUpdate);
   const summary = { results, skippedHarnesses, removed, backupRoot, backupExists: await exists(backupRoot) };
   if (!quiet) printReport(applyReport(summary));
   return summary;
 }
 
+// Pulled commits can change this program too, so they are installed by a fresh process.
+async function installPulled() {
+  try {
+    const { stdout } = await promisify(execFile)(process.execPath, [scriptPath, 'install', '--json', '--home', home], {
+      cwd: root, encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024
+    });
+    return JSON.parse(stdout);
+  } catch (error) { throw new Error(String(error.stderr || error.message).trim()); }
+}
+
 export async function update(config, { quiet = false } = {}) {
   const pull = await pullUpdates();
-  const summary = { ...await install(config, { quiet: true }), pull };
+  const summary = { ...(pull.commits.length ? await installPulled() : await install(config, { quiet: true })), pull };
   if (!quiet) printReport(applyReport(summary));
   return summary;
-}
-
-// Compares every installed target with what an apply would write. State is 'ok', 'missing' or 'outdated'.
-export async function checkInstalled(config) {
-  const { skillNames, instructions, activeHarnesses, skippedHarnesses, managedPaths } = await installPlan(config);
-  const stateOf = async (path, matches) => !await exists(path) ? 'missing' : (await matches() ? 'ok' : 'outdated');
-  const checked = [];
-  for (const harness of activeHarnesses) {
-    const items = [];
-    if (harness.instructions && instructions) {
-      const path = targetPath(harness.instructions);
-      items.push({ kind: 'instructions', name: 'instructions', path, state: await stateOf(path, () => sameText(instructions, path)) });
-    }
-    if (harness.skills) for (const skill of skillNames) {
-      const path = join(targetPath(harness.skills), skill);
-      items.push({ kind: 'skill', name: skill, path, state: await stateOf(path, () => sameContent(join(sourceSkills, skill), path)) });
-    }
-    checked.push({ harness, items });
-  }
-  const leftovers = [];
-  for (const path of (await readState())?.managedPaths ?? []) {
-    if (!managedPaths.includes(path) && await exists(path)) leftovers.push(path);
-  }
-  const ok = leftovers.length === 0 && checked.every(app => app.items.every(item => item.state === 'ok'));
-  return { checked, skipped: skippedHarnesses, leftovers, ok };
-}
-
-export async function verify(config) {
-  const report = await checkInstalled(config);
-  printReport(verifyReport(report));
-  if (!report.ok) throw new Error('Installed files are out of date. Run "install" to fix them.');
-  return report;
 }
 
 export async function lastAppliedAt() {
@@ -144,6 +131,7 @@ export async function applyStatus(config, updates) {
   if (applied === false) return { text: `Changes not applied yet. Choose Apply setup. Last applied ${ago}.`, pending: true };
   if (updates?.behind) return { text: `${updates.behind} new ${updates.behind === 1 ? 'commit' : 'commits'} to pull. Choose Apply setup. Last applied ${ago}.`, pending: true };
   if (updates?.problem) return { text: `Applied ${ago}. ${updates.problem}`, pending: true };
+  if (applied === true && updates?.ahead) return { text: `Applied ${ago}. ${updates.ahead} ${updates.ahead === 1 ? 'commit' : 'commits'} not pushed, so other machines don't have ${updates.ahead === 1 ? 'it' : 'them'} yet.`, pending: true };
   if (applied === true && updates) return { text: `Up to date. Applied ${ago}.`, pending: false };
   return { text: `Applied ${ago}.${updates ? '' : ' Checking for updates.'}`, pending: false };
 }
@@ -158,12 +146,6 @@ export function formatAgo(date, now = new Date()) {
   const days = Math.floor(hours / 24);
   if (days < 30) return `${days}d ago`;
   return date.toLocaleDateString();
-}
-
-export function git(...gitArgs) {
-  const result = spawnSync('git', gitArgs, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 30_000 });
-  if (result.status !== 0) throw new Error((result.error?.message || result.stderr || result.stdout || `git ${gitArgs.join(' ')} failed`).trim());
-  return result.stdout.trim();
 }
 
 export async function configureHooks(config) {
@@ -192,57 +174,72 @@ export function xmlEscape(value) {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-export async function setAutostart(enabled, autoFetch = false) {
+export async function setAutostart(enabled) {
   const files = startupFiles();
   for (const path of Object.values(files)) await rm(path, { force: true });
   if (!enabled) return;
 
   let path;
   let content;
-  const startupCommand = autoFetch ? 'watch' : 'install';
   if (process.platform === 'win32') {
     path = files.windows;
-    content = `@echo off\r\n"${process.execPath}" "${scriptPath}" ${autoFetch ? 'background' : startupCommand}\r\n`;
+    content = `@echo off\r\n"${process.execPath}" "${scriptPath}" background\r\n`;
   } else if (process.platform === 'darwin') {
     path = files.macos;
     content = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>dev.ai-setup.watcher</string>
-<key>ProgramArguments</key><array><string>${xmlEscape(process.execPath)}</string><string>${xmlEscape(scriptPath)}</string><string>${startupCommand}</string></array>
-<key>RunAtLoad</key><true/>${autoFetch ? '<key>KeepAlive</key><true/>' : ''}
+<key>ProgramArguments</key><array><string>${xmlEscape(process.execPath)}</string><string>${xmlEscape(scriptPath)}</string><string>watch</string></array>
+<key>RunAtLoad</key><true/>
 </dict></plist>
 `;
   } else {
     path = files.linux;
     const quote = value => `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
-    content = `[Desktop Entry]\nType=Application\nName=AI Setup\nExec=${quote(process.execPath)} ${quote(scriptPath)} ${startupCommand}\nTerminal=false\nX-GNOME-Autostart-enabled=true\n`;
+    content = `[Desktop Entry]\nType=Application\nName=AI Setup\nExec=${quote(process.execPath)} ${quote(scriptPath)} watch\nTerminal=false\nX-GNOME-Autostart-enabled=true\n`;
   }
   await writeFileAtomic(path, content, 0o755);
 }
 
+// One round of automatic updates. Uncommitted edits to the sources are not applied on their own,
+// but they never hold back a pull that leaves those files alone.
+export async function sync(config) {
+  const log = (print, message) => print(`[${new Date().toLocaleString()}] ${message}`);
+  try {
+    const pull = await pullUpdates();
+    const count = pull.commits.length;
+    if (count) await installPulled();
+    else if (!await git('status', '--porcelain', '--', 'agents', 'skills') && !await isApplied(config)) await install(config, { quiet: true });
+    else if (!pull.problem) return;
+    if (pull.problem) log(console.error, pull.problem);
+    else {
+      const pulled = count ? `Pulled ${count} ${count === 1 ? 'commit' : 'commits'} and applied` : 'Applied';
+      log(console.log, `${pulled} ${await git('rev-parse', '--short=8', 'HEAD')}.`);
+    }
+  } catch (error) { log(console.error, error.message); }
+}
+
+function runRound() {
+  return new Promise(done => {
+    const round = spawn(process.execPath, [scriptPath, 'sync', '--home', home], { cwd: root, windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
+    round.on('error', () => done(false));
+    round.on('close', code => done(code === 0));
+  });
+}
+
+// Each round runs in a fresh process, so pulled changes to this program take effect without a restart.
+// When a bad commit keeps that process from starting, this one still pulls, so the fix can arrive.
 export async function watch(config) {
-  if (!config.autoFetch) throw new Error('Auto background updates are turned off.');
+  if (!config.autoUpdate) throw new Error('Automatic updates are turned off.');
   if (!await acquireWatcher()) return;
   try {
-    const interval = 15 * 60_000;
-    await install(config, { quiet: true });
+    await setAutostart(true);
     await readyWatcher();
-    console.log(`Applied local files. Watching for updates every ${interval / 60_000} minutes. Press Ctrl+C to stop.`);
-    while (true) {
-      try {
-        if (git('status', '--porcelain')) throw new Error('Repository has local changes. Skipping pull.');
-        const pull = await pullUpdates();
-        const pulled = pull.commits.length > 0;
-        // Local commits, branch switches and config edits never pull anything, so compare targets too.
-        const current = await loadConfig();
-        if (pulled || !await isApplied(current)) {
-          await install(current, { quiet: true });
-          console.log(`[${new Date().toLocaleString()}] ${pulled ? 'Pulled and applied' : 'Applied'} ${git('rev-parse', '--short=8', 'HEAD')}.`);
-        }
-        if (pull.problem) throw new Error(pull.problem);
-      } catch (error) { console.error(`[${new Date().toLocaleString()}] ${error.message}`); }
-      if (!await waitForNextFetch(interval)) break;
-    }
+    const minutes = 15;
+    console.log(`Checking for updates every ${minutes} minutes. Press Ctrl+C to stop.`);
+    do {
+      if (!await runRound() && (await pullUpdates()).commits.length) await runRound();
+    } while (await waitForNextFetch(minutes * 60_000));
   } finally { await releaseWatcher(); }
 }

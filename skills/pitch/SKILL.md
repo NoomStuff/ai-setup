@@ -12,7 +12,7 @@ They are visual proposals only, so don't commit anything unapproved.
 ## Making pitches
 
 - Give each pitch a number and a short name, like `3. Clearer labels`, and use both whenever you refer to it. Numbers are permanent, and later rounds continue them.
-- Build pitches one at a time from a clean tree and make them work for real. Save each as `pitches/<number>-<slug>.patch` with, then reset, so every patch applies on its own.
+- Build pitches one at a time from a clean tree and make them work for real. Save each as `pitches/<number>-<slug>.patch`, then reset, so every patch applies on its own.
 - Take before and after images with the same window size, position, data and app state, so the slider shows only the change.
 - Keep `pitches/` in a gitignored working folder when available. Never commit the pitches folder.
 
@@ -20,7 +20,7 @@ They are visual proposals only, so don't commit anything unapproved.
 
 Copy `template.html` from this skill's folder and fill in its JSON block. Change the page wherever your harness or the pitches call for it. Make the file self-contained so users over remote connections can view it, with every shot inlined as a base64 data URI.
 
-Keep the page text brief. Why the pitch exists, optional `note` covers extra info, a real drawback or what the shots can't show. Don't describe what is  already clearly visible. Tag each pitch with its size and kind, and mark your favorites `recommended` and more out of the box ideas `wild`.
+Keep the page text brief. `why` says why the pitch exists, the optional `note` covers extra info, a real drawback or what the shots can't show. Don't describe what is already clearly visible. Tag each pitch with its size and kind, and mark your favorites `recommended` and more out of the box ideas `wild`.
 
 Render the page inline when the harness can (T3 Code: `html_preview`, then `html_render`; Codex desktop: the `visualize` skill; Claude: `Artifact`), and link the file by absolute path. Anything about a single pitch belongs on the page. Keep the reply for what spans pitches, like which ones work well together, then wait for picks.
 

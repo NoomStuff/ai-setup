@@ -5,10 +5,10 @@ import { root } from './env.mjs';
 const run = promisify(execFile);
 const firstLine = value => String(value).trim().split('\n')[0].replace(/^(fatal|error): /, '');
 
-async function git(...gitArgs) {
+export async function git(...gitArgs) {
   const { stdout } = await run('git', gitArgs, {
     cwd: root, encoding: 'utf8', windowsHide: true, timeout: 120_000,
-    env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0' }
+    env: { ...process.env, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', AI_SETUP_PULLING: '1' }
   });
   return stdout.trim();
 }
@@ -31,6 +31,7 @@ function mergeProblem(error) {
   return `Not pulled, the update also changes files you edited: ${files.join(', ')}`;
 }
 
+// AI_SETUP_PULLING keeps the git hook from installing too, so the caller can report what changed.
 // Fast-forwards only. Git keeps uncommitted edits, and refuses when the update touches the same files.
 export async function pullUpdates() {
   const { upstream, ahead, behind, problem } = await checkUpdates();

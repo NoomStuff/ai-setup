@@ -4,6 +4,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { dirname } from 'node:path';
 import { home, root, scriptPath, statePath } from './env.mjs';
 
+// Raise this when the background loop itself changes, so running copies get replaced.
+const watcherVersion = 2;
 export const watcherPath = `${statePath}.watcher`;
 export const watcherLogPath = `${statePath}.watcher.log`;
 const stopPath = `${watcherPath}.stop`;
@@ -25,7 +27,7 @@ export async function watcherState() {
   if (process.platform === 'win32') {
     const result = spawnSync('tasklist.exe', ['/FI', `PID eq ${state.pid}`, '/FO', 'CSV', '/NH'],
       { windowsHide: true, encoding: 'utf8', timeout: 5000 });
-    if (result.status !== 0) throw new Error('Could not check the background updater process.');
+    if (result.status !== 0) throw new Error('Could not check whether automatic updates are running.');
     return result.stdout.split('\n').some(line => line.split(',')[1] === `"${state.pid}"`) ? state : null;
   }
   try { process.kill(state.pid, 0); }
@@ -51,14 +53,14 @@ export async function acquireWatcher() {
     }
   }
   try {
-    await file.writeFile(JSON.stringify({ pid: process.pid, ready: false }));
+    await file.writeFile(JSON.stringify({ pid: process.pid, ready: false, version: watcherVersion }));
     await rm(stopPath, { force: true });
   } finally { await file.close(); }
   return true;
 }
 
 export async function readyWatcher() {
-  await writeFile(watcherPath, JSON.stringify({ pid: process.pid, ready: true }));
+  await writeFile(watcherPath, JSON.stringify({ pid: process.pid, ready: true, version: watcherVersion }));
 }
 
 export async function releaseWatcher() {
@@ -75,17 +77,32 @@ export async function waitForNextFetch(interval) {
   return true;
 }
 
+// Git hooks set GIT_* variables for their own run. A process that outlives the hook must not keep them.
+const spawnDetached = (command, stdio) => spawn(process.execPath, [scriptPath, command, '--home', home], {
+  cwd: root, detached: true, windowsHide: true, stdio,
+  env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')))
+});
+
+// Starts the updater when it is missing or from an older version. This does not wait for it,
+// because that older updater may itself be waiting for the current process.
+export async function ensureWatcher() {
+  if ((await watcherState())?.version === watcherVersion) return;
+  spawnDetached('background', 'ignore').unref();
+}
+
 export async function startWatcher() {
-  const existing = await watcherState();
+  let existing = await watcherState();
+  if (existing && existing.version !== watcherVersion) {
+    await stopWatcher();
+    existing = null;
+  }
   if (existing?.ready) return;
   await mkdir(dirname(watcherLogPath), { recursive: true });
   const log = openSync(watcherLogPath, 'a');
   let child;
   let failure;
   try {
-    if (!existing) child = spawn(process.execPath, [scriptPath, 'watch', '--home', home], {
-      cwd: root, detached: true, windowsHide: true, stdio: ['ignore', log, log]
-    });
+    if (!existing) child = spawnDetached('watch', ['ignore', log, log]);
     child?.on('error', error => { failure = error; });
     child?.unref();
   } finally { closeSync(log); }
@@ -95,7 +112,7 @@ export async function startWatcher() {
     if (child && child.exitCode !== null) break;
     await delay(100);
   }
-  throw new Error(`Background updates failed to start. See ${watcherLogPath}`);
+  throw new Error(`Automatic updates failed to start. See ${watcherLogPath}`);
 }
 
 export async function stopWatcher() {
@@ -106,5 +123,5 @@ export async function stopWatcher() {
     if ((await watcherState())?.pid !== state.pid) return;
     await delay(100);
   }
-  throw new Error(`Background updates have not stopped yet. See ${watcherLogPath}`);
+  throw new Error(`Automatic updates have not stopped yet. See ${watcherLogPath}`);
 }

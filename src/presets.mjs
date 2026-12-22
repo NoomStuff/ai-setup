@@ -1,30 +1,24 @@
 import { relative, resolve, sep } from 'node:path';
 import { exists, home } from './env.mjs';
 
+// Apps without a skills path read the shared folder. A second copy there would list every skill twice.
 export const presets = {
-  agents: { name: 'Agent Skills standard', detect: ['.agents'], skills: ['.agents', 'skills'], always: true },
-  codex: { name: 'OpenAI Codex', detect: ['.codex'], instructions: ['.codex', 'AGENTS.md'], skills: ['.codex', 'skills'] },
+  agents: { name: 'Shared skills folder', detect: ['.agents'], skills: ['.agents', 'skills'], always: true },
   claude: { name: 'Claude Code', detect: ['.claude'], instructions: ['.claude', 'CLAUDE.md'], skills: ['.claude', 'skills'] },
-  gemini: { name: 'Gemini CLI', detect: ['.gemini'], instructions: ['.gemini', 'GEMINI.md'], skills: ['.gemini', 'skills'] },
+  codex: { name: 'OpenAI Codex', detect: ['.codex'], instructions: ['.codex', 'AGENTS.md'] },
   copilot: { name: 'GitHub Copilot CLI', detect: ['.copilot'], instructions: ['.copilot', 'copilot-instructions.md'], skills: ['.copilot', 'skills'] },
-  cursor: { name: 'Cursor', detect: ['.cursor'], instructions: ['.cursor', 'rules', 'ai-setup.md'], skills: ['.cursor', 'skills'] },
-  windsurf: { name: 'Windsurf', detect: ['.codeium', 'windsurf'], instructions: ['.codeium', 'windsurf', 'memories', 'global_rules.md'], skills: ['.windsurf', 'skills'] },
-  cline: { name: 'Cline', detect: ['.cline'], instructions: ['.cline', 'rules', 'ai-setup.md'], skills: ['.cline', 'skills'] },
-  roo: { name: 'Roo Code', detect: ['.roo'], instructions: ['.roo', 'rules', 'ai-setup.md'], skills: ['.roo', 'skills'] },
   opencode: { name: 'OpenCode', detect: ['.config', 'opencode'], instructions: ['.config', 'opencode', 'AGENTS.md'], skills: ['.config', 'opencode', 'skills'] },
-  antigravity: { name: 'Google Antigravity', detect: ['.gemini', 'antigravity'], skills: ['.gemini', 'antigravity', 'skills'] },
-  kiro: { name: 'Kiro', detect: ['.kiro'], skills: ['.kiro', 'skills'] },
-  amp: { name: 'Amp', detect: ['.config', 'amp'], skills: ['.config', 'amp', 'skills'] },
-  goose: { name: 'Goose', detect: ['.config', 'goose'], skills: ['.config', 'goose', 'skills'] },
+  pi: { name: 'Pi', detect: ['.pi'], instructions: ['.pi', 'agent', 'AGENTS.md'] },
+  grok: { name: 'Grok Build', detect: ['.grok'], instructions: ['.grok', 'AGENTS.md'] },
+  antigravity: { name: 'Google Antigravity', detect: ['.gemini'], instructions: ['.gemini', 'GEMINI.md'] },
+  cline: { name: 'Cline', detect: ['.cline'], instructions: ['.cline', 'rules', 'ai-setup.md'], skills: ['.cline', 'skills'] },
   zcode: { name: 'ZCode', detect: ['.zcode'], instructions: ['.zcode', 'AGENTS.md'], skills: ['.zcode', 'skills'] }
 };
 
 export function harnesses(config) {
-  return config.enabledHarnesses.map(id => {
-    const value = presets[id];
-    if (!value) throw new Error(`Unknown app "${id}" in config.json.`);
-    return { id, ...value };
-  });
+  return Object.entries(presets)
+    .filter(([id]) => !config.disabledApps.includes(id))
+    .map(([id, preset]) => ({ id, ...preset }));
 }
 
 export function targetPath(parts) {

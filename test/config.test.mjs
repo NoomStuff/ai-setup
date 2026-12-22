@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { normalizeConfig, preferencesOf } from '../src/config.mjs';
-import { presets } from '../src/presets.mjs';
+import { harnesses, presets } from '../src/presets.mjs';
 
-const base = { runOnStartup: false, autoFetch: false };
+const base = { autoUpdate: false };
 
-test('missing lists default to empty and all harnesses are enabled', () => {
+test('missing lists default to empty and every app is on', () => {
   const config = normalizeConfig(base, {});
-  assert.deepEqual(config.enabledHarnesses, Object.keys(presets));
+  assert.deepEqual(harnesses(config).map(app => app.id), Object.keys(presets));
   assert.deepEqual(config.disabledSkills, []);
   assert.deepEqual(config.instructionOrder, []);
   assert.deepEqual(config.disabledInstructions, []);
 });
 
 test('local values override the defaults', () => {
-  const config = normalizeConfig(base, { autoFetch: true, disabledInstructions: ['hardware'] });
-  assert.equal(config.autoFetch, true);
+  const config = normalizeConfig(base, { autoUpdate: true, disabledInstructions: ['hardware'] });
+  assert.equal(config.autoUpdate, true);
   assert.deepEqual(config.disabledInstructions, ['hardware']);
 });
 
@@ -26,14 +26,27 @@ test('lists must hold strings', () => {
 });
 
 test('flags must be booleans', () => {
-  assert.throws(() => normalizeConfig(base, { autoFetch: 'yes' }), /autoFetch must be true or false/);
-  assert.throws(() => normalizeConfig({}, {}), /runOnStartup must be true or false/);
+  assert.throws(() => normalizeConfig(base, { autoUpdate: 'yes' }), /autoUpdate must be true or false/);
+});
+
+test('the two older update settings carry over as one', () => {
+  const config = normalizeConfig(base, { runOnStartup: true, autoFetch: false });
+  assert.equal(config.autoUpdate, true);
+  assert.equal('runOnStartup' in config, false);
+  assert.equal(normalizeConfig(base, { runOnStartup: false, autoFetch: false }).autoUpdate, false);
+  assert.equal(normalizeConfig(base, { autoFetch: true, autoUpdate: false }).autoUpdate, false);
+});
+
+test('an older app list keeps its choices, drops removed apps and turns new ones on', () => {
+  const config = normalizeConfig(base, { enabledHarnesses: ['agents', 'claude', 'codex', 'opencode', 'zcode', 'roo', 'windsurf'] });
+  assert.deepEqual(harnesses(config).map(app => app.id), ['agents', 'claude', 'codex', 'opencode', 'pi', 'zcode']);
+  assert.equal('enabledHarnesses' in config, false);
 });
 
 test('preferencesOf keeps only saved keys', () => {
   const saved = preferencesOf({ ...normalizeConfig(base, {}), leftover: 1 });
   assert.equal('leftover' in saved, false);
   assert.deepEqual(Object.keys(saved).sort(), [
-    'autoFetch', 'disabledInstructions', 'disabledSkills', 'enabledHarnesses', 'instructionOrder', 'runOnStartup'
+    'autoUpdate', 'disabledApps', 'disabledInstructions', 'disabledSkills', 'instructionOrder'
   ]);
 });

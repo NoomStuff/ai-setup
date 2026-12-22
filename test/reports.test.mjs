@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { home } from '../src/env.mjs';
-import { applyReport, verifyReport } from '../src/reports.mjs';
+import { applyReport } from '../src/reports.mjs';
 
 const app = name => ({ name });
 const claude = app('Claude Code');
@@ -36,39 +36,6 @@ test('apply report lists what changed per app and what was removed', () => {
   assert.match(lines, /instructions\s+updated\s+~\/\.claude\/CLAUDE\.md/);
   assert.match(lines, /skills\s+added pitch · updated pr, yeet · 1 unchanged/);
   assert.match(lines, /1 app with nothing new to install\n\s+OpenAI Codex/);
-  assert.match(lines, /1 item removed because they are turned off\n\s+~\/\.cursor\/skills\/pr/);
+  assert.match(lines, /1 item removed, no longer part of your setup\n\s+~\/\.cursor\/skills\/pr/);
   assert.match(lines, /Backups/);
-});
-
-const item = (kind, name, state) => ({ kind, name, path: join(home, name), state });
-
-test('verify report passes when everything matches', () => {
-  const report = verifyReport({
-    ok: true, leftovers: [], skipped: [codex],
-    checked: [{ harness: claude, items: [item('instructions', 'instructions', 'ok'), item('skill', 'pr', 'ok'), item('skill', 'yeet', 'ok')] }]
-  });
-  assert.equal(report.ok, true);
-  assert.equal(report.title, 'All apps match');
-  assert.equal(report.subtitle, '1 app checked · 1 not found');
-  assert.match(text(report), /Claude Code\s+instructions, 2 skills/);
-});
-
-test('verify report names each problem and groups skills by state', () => {
-  const report = verifyReport({
-    ok: false, skipped: [], leftovers: [join(home, '.cursor', 'skills', 'pr')],
-    checked: [
-      { harness: claude, items: [item('instructions', 'instructions', 'outdated'), item('skill', 'pr', 'missing'), item('skill', 'yeet', 'missing'), item('skill', 'pitch', 'outdated'), item('skill', 'preview', 'ok')] },
-      { harness: codex, items: [item('instructions', 'instructions', 'ok')] }
-    ]
-  });
-  const lines = text(report);
-  assert.equal(report.ok, false);
-  assert.equal(report.title, 'Out of date');
-  assert.equal(report.subtitle, '5 problems in 1 app');
-  assert.match(lines, /instructions\s+differs from your choices/);
-  assert.match(lines, /skills\s+2 missing: pr, yeet/);
-  assert.match(lines, /skills\s+1 out of date: pitch/);
-  assert.match(lines, /1 item turned off but still installed\n\s+~\/\.cursor\/skills\/pr/);
-  assert.match(lines, /OpenAI Codex/);
-  assert.ok(lines.indexOf('Claude Code') < lines.indexOf('OpenAI Codex'), 'broken apps come first');
 });

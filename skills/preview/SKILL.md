@@ -13,7 +13,7 @@ Push the work to a preview branch so I can see it live. Keep updating it after e
 
 ## Summary
 
-After opening or updating the preview branch, put "Preview at <preview URL>" under your summary. Do this after even turn, so the user doesn't have to scroll back to find it.
+After opening or updating the preview branch, put "Preview at <preview URL>" under your summary. Do this after every turn, so the user doesn't have to scroll back to find it.
 
 ## Merging to main
 

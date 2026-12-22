@@ -64,16 +64,14 @@ export function printOptions(items) {
 export function menuItems(config, { skills, instructions, updating = 0 }) {
   return [
     { key: 1, label: 'Apply setup', detail: 'Pull updates and copy them to the apps', hint: 'Pulls new commits, then installs your choices into every enabled app. Replaced files are backed up.', action: 'update' },
-    { key: 2, label: 'Verify setup', detail: 'Check the installed files', hint: 'Compares the installed files with your choices. Changes nothing.', action: 'verify' },
     { sep: true },
-    { key: 3, label: 'Choose apps', detail: `${updating} ${updating === 1 ? 'app' : 'apps'} will be updated`, hint: 'Pick which coding apps get the setup. Apps that are not installed are skipped.', action: 'harnesses' },
-    { key: 4, label: 'Choose skills', detail: skills.detail, hint: 'Pick which skills are installed.', action: 'skills' },
-    { key: 5, label: 'Arrange instructions', detail: instructions.detail, hint: 'Pick and order the sections merged into one instructions file.', action: 'instructions' },
+    { key: 2, label: 'Choose apps', detail: `${updating} ${updating === 1 ? 'app' : 'apps'} will be updated`, hint: 'Pick which coding apps get the setup. Apps that are not installed are skipped.', action: 'harnesses' },
+    { key: 3, label: 'Choose skills', detail: skills.detail, hint: 'Pick which skills are installed.', action: 'skills' },
+    { key: 4, label: 'Arrange instructions', detail: instructions.detail, hint: 'Pick and order the sections merged into one instructions file.', action: 'instructions' },
     { sep: true },
-    { key: 6, label: 'Apply on sign-in', detail: config.runOnStartup ? 'on' : 'off', hint: 'Applies the setup each time you sign in to this computer.', action: 'startup' },
-    { key: 7, label: 'Pull updates automatically', detail: config.autoFetch ? 'on' : 'off', hint: 'Every 15 minutes, pulls new changes from git and applies them.', action: 'autofetch' },
+    { key: 5, label: 'Automatic updates', detail: config.autoUpdate ? 'on' : 'off', hint: 'Checks for new commits every 15 minutes and applies them. Starts when you sign in.', action: 'autoupdate' },
     { sep: true },
-    { key: 8, label: 'Exit', detail: '', hint: '', action: 'exit' }
+    { key: 6, label: 'Exit', detail: '', hint: '', action: 'exit' }
   ];
 }
 

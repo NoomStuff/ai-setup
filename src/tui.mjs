@@ -1,10 +1,10 @@
 import { stdin as input, stdout as output } from 'node:process';
 import { harnessIsInstalled, presets } from './presets.mjs';
-import { savePreferences, updatePreferences } from './config.mjs';
-import { toggleAutoFetch } from './preferences.mjs';
-import { applyStatus, checkInstalled, setAutostart, sourceSkillNames, update } from './operations.mjs';
+import { updatePreferences } from './config.mjs';
+import { toggleAutoUpdate } from './preferences.mjs';
+import { applyStatus, sourceSkillNames, update } from './operations.mjs';
 import { checkUpdates } from './updates.mjs';
-import { applyReport, verifyReport } from './reports.mjs';
+import { applyReport } from './reports.mjs';
 import { arrangeInstructions, instructionInfoFor, loadInstructionChunks, movedOrder, toggledDisabled } from './instructions.mjs';
 import { bold, checkbox, dim, green, harnessStatus, harnessStatusLabel, harnessStatusWidth, inverse, menuItems, red, skillInfoFor, sym, yellow } from './ui.mjs';
 
@@ -87,7 +87,6 @@ export async function menuTui(config) {
     resultSubtitle: '',
     resultLines: [],
     resultTone: '',
-    resultFix: false,
     resultScroll: 0,
     toast: '',
     busy: '',
@@ -104,7 +103,7 @@ export async function menuTui(config) {
   };
 
   const isAvailable = id => presets[id].always === true || detected.get(id) === true;
-  const updatingCount = () => config.enabledHarnesses.filter(isAvailable).length;
+  const updatingCount = () => ids.filter(id => isAvailable(id) && !config.disabledApps.includes(id)).length;
   let updates;
   async function refreshStatus() {
     state.status = await applyStatus(config, updates);
@@ -142,18 +141,16 @@ export async function menuTui(config) {
     const firstLine = String(error?.message ?? error).split('\n')[0].trim() || 'Unknown error';
     showStatus(`Error: ${firstLine}`, 8000);
   }
-  function showResult(title, subtitle, lines, { tone = '', fix = false } = {}) {
+  function showResult(title, subtitle, lines, tone = '') {
     state.resultTitle = title;
     state.resultSubtitle = subtitle;
     state.resultLines = lines;
     state.resultTone = tone;
-    state.resultFix = fix;
     state.resultScroll = 0;
     state.screen = 'result';
   }
-  function showReport(report, fix = false) {
-    const lines = fix ? [...report.lines, '', yellow('Press a to apply and fix this.')] : report.lines;
-    showResult(report.title, report.subtitle, lines, { tone: report.ok === false ? 'bad' : 'ok', fix });
+  function showReport(report) {
+    showResult(report.title, report.subtitle, report.lines, report.ok === false ? 'bad' : 'ok');
   }
 
   async function saveChange(change, message) {
@@ -169,7 +166,7 @@ export async function menuTui(config) {
   }
 
   const harnessCount = () => `Saved ${sym.dot} ${updatingCount()} enabled`;
-  const setHarnesses = enabled => saveChange(draft => { draft.enabledHarnesses = ids.filter(id => enabled.includes(id)); }, harnessCount);
+  const setDisabledApps = disabled => saveChange(draft => { draft.disabledApps = ids.filter(id => disabled.includes(id)); }, harnessCount);
   const setDisabledSkills = disabled => saveChange(draft => { draft.disabledSkills = state.skillNames.filter(name => disabled.includes(name)); },
     () => `Saved ${sym.dot} ${skillInfoFor(config, state.skillNames).detail}`);
   const saveInstructions = change => saveChange(change, () => `Saved ${sym.dot} ${instructionInfoFor(config, state.instructionChunks).detail}`);
@@ -239,7 +236,7 @@ export async function menuTui(config) {
           const status = { found: detected.get(id) === true, always: presets[id].always === true };
           const name = presets[id].name.padEnd(nameWidth);
           return {
-            enabled: isAvailable(id) && config.enabledHarnesses.includes(id),
+            enabled: isAvailable(id) && !config.disabledApps.includes(id),
             locked: !isAvailable(id),
             plain: `${name}  ${harnessStatusLabel(status).padEnd(harnessStatusWidth)}`,
             styled: `${name}  ${harnessStatus(status)}`
@@ -288,7 +285,7 @@ export async function menuTui(config) {
       const position = state.resultLines.length > visible
         ? ` ${sym.dot} ${state.resultScroll + 1}-${state.resultScroll + slice.length} of ${state.resultLines.length}`
         : '';
-      footer = dim(`${state.resultFix ? `a apply now ${sym.dot} ` : ''}${sym.upDown} scroll ${sym.dot} Enter/Esc back${position}`);
+      footer = dim(`${sym.upDown} scroll ${sym.dot} Enter/Esc back${position}`);
     }
     const lines = body.slice(0, height - 2);
     while (lines.length < height - 2) lines.push('');
@@ -333,26 +330,16 @@ export async function menuTui(config) {
       state.screen = 'instructions';
       return undefined;
     }
-    if (action === 'startup') {
-      const previous = config.runOnStartup;
-      config.runOnStartup = !previous;
+    if (action === 'autoupdate') {
+      state.busy = config.autoUpdate ? 'Turning off' : 'Turning on';
+      render();
       try {
-        await setAutostart(config.runOnStartup, config.autoFetch);
-        await savePreferences(config);
-        toast(`Apply on sign-in: ${config.runOnStartup ? 'on' : 'off'}`);
-      } catch (error) {
-        config.runOnStartup = previous;
-        showError(error);
-      }
-      return undefined;
-    }
-    if (action === 'autofetch') {
-      try {
-        await toggleAutoFetch(config);
-        toast(`Pull updates automatically: ${config.autoFetch ? 'on' : 'off'}`);
+        await toggleAutoUpdate(config);
+        toast(`Automatic updates: ${config.autoUpdate ? 'on' : 'off'}`);
       } catch (error) {
         showError(error);
       }
+      state.busy = '';
       return undefined;
     }
     if (action === 'update') {
@@ -365,21 +352,7 @@ export async function menuTui(config) {
         await refreshUpdates();
         showReport(applyReport(summary, cols() - 2));
       } catch (error) {
-        showResult('Apply failed', '', String(error.message).split('\n'), { tone: 'bad' });
-      }
-      state.busy = '';
-      return undefined;
-    }
-    if (action === 'verify') {
-      state.busy = 'Verifying';
-      state.spin = 0;
-      render();
-      try {
-        const check = await checkInstalled(config);
-        await refreshStatus();
-        showReport(verifyReport(check, cols() - 2), !check.ok);
-      } catch (error) {
-        showResult('Verification failed', '', String(error.message).split('\n'), { tone: 'bad' });
+        showResult('Apply failed', '', String(error.message).split('\n'), 'bad');
       }
       state.busy = '';
       return undefined;
@@ -416,12 +389,12 @@ export async function menuTui(config) {
         const id = ids[state.appsCursor];
         if (!isAvailable(id)) toast(`${presets[id].name} was not found on this machine`);
         else {
-          const enabled = config.enabledHarnesses.includes(id);
-          await setHarnesses(enabled ? config.enabledHarnesses.filter(item => item !== id) : [...config.enabledHarnesses, id]);
+          const disabled = config.disabledApps.includes(id);
+          await setDisabledApps(disabled ? config.disabledApps.filter(item => item !== id) : [...config.disabledApps, id]);
         }
       }
-    } else if (key === 'a') await setHarnesses(ids);
-    else if (key === 'n') await setHarnesses(config.enabledHarnesses.filter(id => !isAvailable(id)));
+    } else if (key === 'a') await setDisabledApps([]);
+    else if (key === 'n') await setDisabledApps(ids.filter(id => isAvailable(id) || config.disabledApps.includes(id)));
     else if (isBack(key)) state.screen = 'main';
     return undefined;
   }
@@ -470,7 +443,6 @@ export async function menuTui(config) {
   }
 
   async function handleResultKey(key) {
-    if (key === 'a' && state.resultFix) return activate('update');
     const visible = Math.max(1, rows() - 7);
     const maxScroll = Math.max(0, state.resultLines.length - visible);
     if (key === 'up') state.resultScroll = Math.max(0, state.resultScroll - 1);

@@ -2,15 +2,16 @@
 import { stdin as input, stdout as output } from 'node:process';
 import { args, command } from './env.mjs';
 import { loadConfig } from './config.mjs';
-import { install, setAutostart, sourceSkillNames, update, verify, watch } from './operations.mjs';
+import { install, sourceSkillNames, sync, update, watch } from './operations.mjs';
 import { arrangeInstructions, composeInstructions, instructionInfoFor, loadInstructionChunks } from './instructions.mjs';
 import { harnessIsInstalled, presets } from './presets.mjs';
 import { menuPrompt } from './prompt.mjs';
 import { menuTui } from './tui.mjs';
-import { startWatcher } from './watcher.mjs';
+import { ensureWatcher, startWatcher } from './watcher.mjs';
 import { dim, green, harnessStatus, printHeader, printInstructionOptions, printSkillOptions, skillInfoFor } from './ui.mjs';
 
 async function menu(config) {
+  if (config.autoUpdate) ensureWatcher().catch(() => { /* the menu works without it */ });
   const noTui = args.includes('--no-tui');
   if (!noTui && (input.isTTY ?? false) && (output.isTTY ?? false) && typeof input.setRawMode === 'function') {
     try {
@@ -26,16 +27,21 @@ async function menu(config) {
 try {
   const config = await loadConfig();
   if (command === 'menu') await menu(config);
-  else if (command === 'install') await install(config);
+  else if (command === 'install') {
+    if (!process.env.AI_SETUP_PULLING) {
+      const json = args.includes('--json');
+      const summary = await install(config, { quiet: json });
+      if (json) process.stdout.write(JSON.stringify(summary));
+      if (config.autoUpdate) await ensureWatcher();
+    }
+  }
   else if (command === 'update') await update(config);
-  else if (command === 'verify') await verify(config);
+  else if (command === 'sync') await sync(config);
   else if (command === 'watch') await watch(config);
   else if (command === 'background') {
-    if (!config.autoFetch) throw new Error('Auto background updates are turned off.');
+    if (!config.autoUpdate) throw new Error('Automatic updates are turned off.');
     await startWatcher();
   }
-  else if (command === 'autostart') await setAutostart(true, config.autoFetch);
-  else if (command === 'no-autostart') await setAutostart(false);
   else if (command === 'compose') process.stdout.write(composeInstructions(await loadInstructionChunks(), config));
   else if (command === 'list') {
     const rows = [];
@@ -44,7 +50,7 @@ try {
       rows.push({
         key: id,
         name: harness.name,
-        enabled: config.enabledHarnesses.includes(id) && (found || harness.always === true),
+        enabled: !config.disabledApps.includes(id) && (found || harness.always === true),
         found,
         always: harness.always === true
       });

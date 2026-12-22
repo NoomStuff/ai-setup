@@ -1,5 +1,5 @@
 import { relativeHome } from './presets.mjs';
-import { bold, dim, green, printHeader, red, sym, yellow } from './ui.mjs';
+import { bold, dim, green, printHeader, sym, yellow } from './ui.mjs';
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 const fit = (value, room) => value.length <= room ? value : value.slice(0, Math.max(0, room - sym.ellipsis.length)) + sym.ellipsis;
@@ -81,7 +81,7 @@ export function applyReport(summary, width = 78) {
     for (const line of wrapNames(untouched.map(result => result.harness.name), width - 2)) lines.push(`  ${dim(line)}`);
   }
   if (removed.length) {
-    lines.push('', `${yellow(sym.dash)} ${bold(`${plural(removed.length, 'item')} removed because they are turned off`)}`);
+    lines.push('', `${yellow(sym.dash)} ${bold(`${plural(removed.length, 'item')} removed, no longer part of your setup`)}`);
     lines.push(...pathLines(removed).map(dim));
   }
   if (skippedHarnesses.length) {
@@ -103,64 +103,6 @@ export function applyReport(summary, width = 78) {
     touched.length && untouched.length ? `${untouched.length} unchanged` : ''
   ].filter(Boolean).join(` ${sym.dot} `);
   return { ok: !pull.problem, title: pull.problem ? 'Applied without updating' : 'Applied', subtitle, lines };
-}
-
-export function verifyReport(report, width = 78) {
-  const { checked, skipped, leftovers } = report;
-  const isBad = item => item.state !== 'ok';
-  const broken = checked.filter(app => app.items.some(isBad));
-  const healthy = checked.filter(app => !broken.includes(app));
-  const problems = broken.reduce((total, app) => total + app.items.filter(isBad).length, 0) + leftovers.length;
-  const lines = [];
-
-  for (const app of broken) {
-    lines.push(`${red(sym.cross)} ${bold(app.harness.name)}`);
-    const instructions = app.items.find(item => item.kind === 'instructions');
-    if (instructions && isBad(instructions)) {
-      lines.push(row('instructions', instructions.state === 'missing' ? 'missing' : 'differs from your choices', '', width));
-    }
-    const skills = app.items.filter(item => item.kind === 'skill' && isBad(item));
-    for (const [state, word] of [['missing', 'missing'], ['outdated', 'out of date']]) {
-      const names = skills.filter(item => item.state === state).map(item => item.name);
-      if (!names.length) continue;
-      const everySkill = names.length === app.items.filter(item => item.kind === 'skill').length;
-      lines.push(fit(`    ${'skills'.padEnd(13)}${everySkill ? `all ${names.length} ${word}` : `${names.length} ${word}: ${names.join(', ')}`}`, width));
-    }
-  }
-  if (leftovers.length) {
-    if (lines.length) lines.push('');
-    lines.push(`${yellow(sym.dash)} ${bold(`${plural(leftovers.length, 'item')} turned off but still installed`)}`);
-    lines.push(...pathLines(leftovers).map(dim));
-  }
-  if (healthy.length) {
-    if (lines.length) lines.push('');
-    for (const app of healthy) {
-      const skillCount = app.items.filter(item => item.kind === 'skill').length;
-      const detail = [app.items.some(item => item.kind === 'instructions') ? 'instructions' : '', skillCount ? plural(skillCount, 'skill') : ''].filter(Boolean).join(', ');
-      lines.push(`${green(sym.check)} ${app.harness.name}${detail ? `  ${dim(detail)}` : ''}`);
-    }
-  }
-  if (skipped.length) {
-    if (lines.length) lines.push('');
-    lines.push(`${dim(sym.dash)} ${bold(`${plural(skipped.length, 'app')} not found, skipped`)}`);
-    for (const line of wrapNames(skipped.map(harness => harness.name), width - 2)) lines.push(`  ${dim(line)}`);
-  }
-
-  const notFound = skipped.length ? ` ${sym.dot} ${skipped.length} not found` : '';
-  if (report.ok) {
-    return {
-      ok: true,
-      title: checked.length ? 'All apps match' : 'Nothing to check',
-      subtitle: `${plural(checked.length, 'app')} checked${notFound}`,
-      lines
-    };
-  }
-  return {
-    ok: false,
-    title: 'Out of date',
-    subtitle: `${plural(problems, 'problem')}${broken.length ? ` in ${plural(broken.length, 'app')}` : ''}${notFound}`,
-    lines
-  };
 }
 
 export function printReport({ title, subtitle, lines }) {
